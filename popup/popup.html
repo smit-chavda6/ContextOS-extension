@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <script src="mock-extension.js"></script>
+</head>
+<body>
+  <div class="header">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <img id="popup-logo" src="../icons/logo.png" style="width: 20px; height: 20px; object-fit: contain;" alt="ContextOS Logo" />
+      <span class="logo">ContextOS.</span>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <span id="platform-badge" class="badge"></span>
+      <button id="theme-toggle" class="btn-secondary" style="padding: 4px; width: 24px; height: 24px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; border-radius: 2px;" title="Toggle Theme">
+        <svg id="theme-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button class="nav-tab active" data-tab="extract">Extraction</button>
+    <button class="nav-tab" data-tab="contexts">Library</button>
+    <button class="nav-tab" data-tab="settings">Settings</button>
+  </div>
+
+  <div class="body">
+    <div id="tab-extract" class="tab-content animated">
+      <div id="state-idle" class="state animated">
+        <p class="hint">Extract working memory and index it into the archive.</p>
+        <button id="btn-extract" class="btn-primary">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Extract Standard
+        </button>
+        <button id="btn-extract-deep" class="btn-secondary">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          Extract Deep Detail
+        </button>
+      </div>
+
+      <div id="state-loading" class="state hidden animated">
+        <div class="spinner-container">
+          <div class="spinner"></div>
+        </div>
+        <p class="hint">Analyzing architecture...</p>
+      </div>
+
+      <div id="state-result" class="state hidden animated">
+        <div id="result-preview" class="result-box"></div>
+        <button id="btn-save" class="btn-primary">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Save to Library
+        </button>
+        <button id="btn-retry" class="btn-secondary">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          Re-extract
+        </button>
+      </div>
+
+      <div id="state-error" class="state hidden animated">
+        <div class="error-box">
+          <svg class="icon" style="color:var(--danger); width: 24px; height:24px; margin-bottom:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <p id="error-message" class="error-text"></p>
+        </div>
+        <button id="btn-retry-error" class="btn-secondary">Try Again</button>
+      </div>
+
+      <div id="state-saved" class="state hidden animated">
+        <div class="success-box">
+          <svg class="icon" style="color:var(--text-main); width: 24px; height:24px; margin: 0 auto; display:block; margin-bottom:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="20 6 9 17 4 12"/></svg>
+          <p class="success-text">Context securely stored.</p>
+          <div id="saved-summary" class="summary-title"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-contexts" class="tab-content hidden animated">
+      <div class="search-container">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="search-contexts" class="input-search" placeholder="Search archive...">
+      </div>
+      <div id="contexts-list"></div>
+      <p id="contexts-empty" class="hint hidden">No contexts found.</p>
+    </div>
+
+    <div id="tab-settings" class="tab-content hidden animated">
+      <!-- Saved View -->
+      <div id="settings-saved-view" class="hidden" style="display: flex; flex-direction: column; gap: 16px; padding: 4px 0;">
+        <div style="border: 1px solid var(--border); padding: 24px 20px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center;">
+          <svg style="width: 24px; height: 24px; color: var(--text-main); margin-bottom: 4px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <div>
+            <div id="saved-provider-display" style="font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 400; color: var(--text-main); text-transform: capitalize;">OpenAI</div>
+            <div id="saved-model-display" style="font-family: 'Inter', sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-top: 4px;">gpt-4o-mini</div>
+          </div>
+          <span style="font-size: 9px; text-transform: uppercase; letter-spacing: 0.5px; padding: 4px 8px; border: 1px solid var(--text-main); color: var(--text-main); font-weight: 500; background: transparent;">Active & Verified</span>
+        </div>
+        <button id="btn-edit-settings" class="btn-secondary" style="width: 100%; border-radius: 0; padding: 14px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px;">
+          Edit Settings
+        </button>
+      </div>
+
+      <!-- Edit View -->
+      <div id="settings-edit-view" class="settings-form">
+        <div class="form-group">
+          <label>API Provider</label>
+          <select id="settings-provider" class="select-input">
+            <option value="openai">OpenAI (GPT-4o/mini)</option>
+            <option value="anthropic">Anthropic (Claude)</option>
+            <option value="gemini">Gemini (Pro/Flash)</option>
+            <option value="deepseek">DeepSeek (Chat/Coder)</option>
+            <option value="ollama">Ollama (Local Offline)</option>
+            <option value="perplexity">Perplexity AI</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="azure">Azure OpenAI (Custom)</option>
+            <option value="custom">Custom (OpenAI-compatible)</option>
+          </select>
+        </div>
+
+        <!-- Conditional Fields -->
+        <div id="group-key" class="form-group hidden">
+          <label>API Key</label>
+          <input type="password" id="settings-key" class="text-input" placeholder="Enter API Key">
+        </div>
+
+        <div id="group-model" class="form-group hidden">
+          <label>Model Name</label>
+          <input type="text" id="settings-model" class="text-input" placeholder="e.g. gpt-4o-mini">
+        </div>
+
+        <div id="group-endpoint" class="form-group hidden">
+          <label>Endpoint URL</label>
+          <input type="text" id="settings-endpoint" class="text-input" placeholder="e.g. http://localhost:11434/v1">
+        </div>
+
+        <div id="group-azure-deployment" class="form-group hidden">
+          <label>Deployment Name</label>
+          <input type="text" id="settings-azure-deployment" class="text-input" placeholder="e.g. my-gpt-deployment">
+        </div>
+
+        <div id="group-azure-version" class="form-group hidden">
+          <label>API Version</label>
+          <input type="text" id="settings-azure-version" class="text-input" placeholder="e.g. 2024-12-01-preview">
+        </div>
+
+        <button id="btn-save-settings" class="btn-primary" style="margin-top: 10px;">
+          Verify & Save Settings
+        </button>
+
+        <div id="settings-save-actions" class="settings-actions hidden">
+          <button id="btn-save-anyway" class="btn-secondary" style="flex: 1; padding: 12px; font-size: 11px;">Save Anyway</button>
+          <button id="btn-edit-key-error" class="btn-primary" style="flex: 1; padding: 12px; font-size: 11px; background: var(--border); border-color: var(--border); color: var(--text-main);">Fix Key</button>
+        </div>
+
+        <p id="settings-status" class="hint success-text hidden" style="text-align: center; margin-top: 8px;">
+          Settings saved successfully!
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="../utils/storage.js"></script>
+  <script src="../utils/azureai.js"></script>
+  <script src="../utils/parser.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
