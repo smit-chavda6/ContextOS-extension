@@ -1925,7 +1925,7 @@ function App() {
               <span className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)]">ContextOS.</span>
             </div>
             <p className="text-[11px] text-[var(--text-muted)]">
-              © {new Date().getFullYear()} ContextOS project. Open-source under MIT License.
+              © {new Date().getFullYear()} ContextOS. Built with care by smit-chavda6.
             </p>
           </div>
 

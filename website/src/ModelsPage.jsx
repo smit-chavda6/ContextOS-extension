@@ -484,7 +484,7 @@ export default function ModelsPage() {
         <footer className="px-6 md:px-12 py-10 border-t border-[var(--border)] flex flex-col md:flex-row justify-between items-center gap-6 select-none">
           <div>
             <span className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)] block mb-1">ContextOS.</span>
-            <p className="text-[11px] text-[var(--text-muted)]">© {new Date().getFullYear()} ContextOS project. Open-source under MIT License.</p>
+            <p className="text-[11px] text-[var(--text-muted)]">© {new Date().getFullYear()} ContextOS. Built with care by smit-chavda6.</p>
           </div>
           <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">
             <Link to="/" className="hover:text-[var(--text-main)] transition-colors">← Homepage</Link>
