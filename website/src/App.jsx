@@ -386,6 +386,49 @@ function App() {
     }, 1500);
   };
 
+  // Feedback form states
+  const [feedbackName, setFeedbackName] = useState('');
+  const [feedbackEmail, setFeedbackEmail] = useState('');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [feedbackStatus, setFeedbackStatus] = useState('idle'); // 'idle' | 'sending' | 'sent' | 'error'
+
+  const handleSendFeedback = async (e) => {
+    e.preventDefault();
+    if (!feedbackEmail.trim() || !feedbackMessage.trim()) {
+      alert('Please fill out both your email and feedback message.');
+      return;
+    }
+    setFeedbackStatus('sending');
+    try {
+      const response = await fetch("https://formsubmit.co/ajax/smit.chavda6@gmail.com", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          name: feedbackName,
+          email: feedbackEmail,
+          message: feedbackMessage,
+          _subject: "ContextOS - User Feedback Submission"
+        })
+      });
+      if (response.ok) {
+        setFeedbackStatus('sent');
+        setFeedbackName('');
+        setFeedbackEmail('');
+        setFeedbackMessage('');
+        setTimeout(() => setFeedbackStatus('idle'), 4000);
+      } else {
+        setFeedbackStatus('error');
+        setTimeout(() => setFeedbackStatus('idle'), 4000);
+      }
+    } catch (err) {
+      setFeedbackStatus('error');
+      setTimeout(() => setFeedbackStatus('idle'), 4000);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-hidden transition-colors duration-300">
 
@@ -559,7 +602,7 @@ function App() {
                 className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6"
               >
                 <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full inline-block animate-pulse"></span>
-                <span>[01/05] Scraper Simulator</span>
+                <span>[01/06] Scraper Simulator</span>
               </motion.div>
 
               <motion.h1
@@ -1170,7 +1213,7 @@ function App() {
             {/* Left box (Platform details & info) */}
             <div className="lg:col-span-4 p-6 md:p-12 lg:p-16 border-r border-[var(--border)] flex flex-col justify-between relative z-20">
               <div>
-                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[02/05] Core Engine</span>
+                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[02/06] Core Engine</span>
                 <h2 className="text-3xl font-editorial font-light tracking-tight mb-6">
                   Intelligent <br />
                   Multi-platform Parsing
@@ -1289,7 +1332,7 @@ function App() {
 
           {/* FLOATING UI & TOKEN TRACKING SECTION */}
           <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative bg-[var(--bg-card)]/10">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[02/05] Floating UI & Token Tracking</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[02/06] Floating UI & Token Tracking</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               In-Context Intelligence
             </h2>
@@ -1590,7 +1633,7 @@ function App() {
 
           {/* GRID DETAILS PANEL */}
           <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[03/05] Feature Matrix</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[03/06] Feature Matrix</span>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
               <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
@@ -1656,7 +1699,7 @@ function App() {
 
           {/* MODEL DIRECTORY SECTION */}
           <section className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10 text-center flex flex-col items-center">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[05/05] Model Database</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[05/06] Model Database</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-6 text-[var(--text-main)] select-none">
               Model Compatibility & Benchmark Index
             </h2>
@@ -1671,7 +1714,7 @@ function App() {
 
           {/* INSTALLATION GUIDE SECTION */}
           <section id="install" className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[04/05] Setup Pipeline</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[04/06] Setup Pipeline</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               Chrome Unpacked Installation Guide
             </h2>
@@ -1757,6 +1800,116 @@ function App() {
                   <span>Extension synced successfully</span>
                 </div>
               </motion.div>
+
+            </div>
+          </section>
+
+          {/* FEEDBACK CHANNEL SECTION */}
+          <section className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10">
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[06/06] Feedback Channel</span>
+            <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
+              Direct Feedback Pipeline
+            </h2>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 max-w-5xl mx-auto items-start">
+              
+              {/* Left Column: Context */}
+              <div className="lg:col-span-5 space-y-6 text-left">
+                <h3 className="font-editorial text-2xl font-light text-[var(--text-main)]">
+                  Have feedback or <br />
+                  found a bug?
+                </h3>
+                <p className="text-xs md:text-sm text-[var(--text-muted)] leading-relaxed">
+                  Send your suggestions, features suggestions, or engine logs directly to our inbox. We actively review submissions to guide our development roadmap.
+                </p>
+                <div className="pt-4 border-t border-[var(--border)] font-mono text-[10px] text-[var(--text-muted)] space-y-2 select-none">
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
+                    <span>Inbox status: Active</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full"></span>
+                    <span>Email route: smit.chavda6@gmail.com</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Interactive Form */}
+              <form onSubmit={handleSendFeedback} className="lg:col-span-7 space-y-4 text-left">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Name (Optional)</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Alex"
+                      value={feedbackName}
+                      onChange={(e) => setFeedbackName(e.target.value)}
+                      className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Email (Required)</label>
+                    <input
+                      type="email"
+                      placeholder="e.g. alex@example.com"
+                      required
+                      value={feedbackEmail}
+                      onChange={(e) => setFeedbackEmail(e.target.value)}
+                      className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Feedback (Required)</label>
+                  <textarea
+                    rows="4"
+                    placeholder="Enter feature suggestions, bug details, or performance reports here..."
+                    required
+                    value={feedbackMessage}
+                    onChange={(e) => setFeedbackMessage(e.target.value)}
+                    className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono resize-none"
+                  ></textarea>
+                </div>
+
+                <div className="pt-2">
+                  <motion.button
+                    type="submit"
+                    disabled={feedbackStatus === 'sending'}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
+                    className={`w-full py-3.5 text-xs uppercase tracking-wider font-semibold border transition-all cursor-pointer flex items-center justify-center gap-2 hover-glow-button ${
+                      feedbackStatus === 'sent' 
+                        ? 'bg-green-500/10 border-green-500 text-green-400' 
+                        : feedbackStatus === 'error'
+                        ? 'bg-red-500/10 border-red-500 text-red-400'
+                        : 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)] hover:bg-transparent hover:text-[var(--text-main)]'
+                    }`}
+                  >
+                    {feedbackStatus === 'sending' && (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Sending message...</span>
+                      </>
+                    )}
+                    {feedbackStatus === 'sent' && (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Message Sent. Thank you!</span>
+                      </>
+                    )}
+                    {feedbackStatus === 'error' && (
+                      <>
+                        <X className="w-3.5 h-3.5" />
+                        <span>Failed to send. Click to retry</span>
+                      </>
+                    )}
+                    {feedbackStatus === 'idle' && (
+                      <span>Send Feedback</span>
+                    )}
+                  </motion.button>
+                </div>
+              </form>
 
             </div>
           </section>
