@@ -551,6 +551,7 @@ function App() {
               <a href="#simulator" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Simulator</a>
               <a href="#install" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Install Guide</a>
               <a href="/models" className="hover:text-[var(--text-main)] transition-colors transition-editorial">AI Models</a>
+              <a href="#feedback" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Feedback</a>
             </nav>
 
             {/* Theme Toggle Button */}
@@ -602,7 +603,7 @@ function App() {
                 className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6"
               >
                 <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full inline-block animate-pulse"></span>
-                <span>[01/06] Scraper Simulator</span>
+                <span>[01/07] Scraper Simulator</span>
               </motion.div>
 
               <motion.h1
@@ -1213,7 +1214,7 @@ function App() {
             {/* Left box (Platform details & info) */}
             <div className="lg:col-span-4 p-6 md:p-12 lg:p-16 border-r border-[var(--border)] flex flex-col justify-between relative z-20">
               <div>
-                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[02/06] Core Engine</span>
+                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[02/07] Core Engine</span>
                 <h2 className="text-3xl font-editorial font-light tracking-tight mb-6">
                   Intelligent <br />
                   Multi-platform Parsing
@@ -1332,7 +1333,7 @@ function App() {
 
           {/* FLOATING UI & TOKEN TRACKING SECTION */}
           <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative bg-[var(--bg-card)]/10">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[02/06] Floating UI & Token Tracking</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[03/07] Floating UI & Token Tracking</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               In-Context Intelligence
             </h2>
@@ -1633,7 +1634,7 @@ function App() {
 
           {/* GRID DETAILS PANEL */}
           <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[03/06] Feature Matrix</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[04/07] Feature Matrix</span>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
               <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
@@ -1699,7 +1700,7 @@ function App() {
 
           {/* MODEL DIRECTORY SECTION */}
           <section className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10 text-center flex flex-col items-center">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[05/06] Model Database</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[05/07] Model Database</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-6 text-[var(--text-main)] select-none">
               Model Compatibility & Benchmark Index
             </h2>
@@ -1714,7 +1715,7 @@ function App() {
 
           {/* INSTALLATION GUIDE SECTION */}
           <section id="install" className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[04/06] Setup Pipeline</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[06/07] Setup Pipeline</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               Chrome Unpacked Installation Guide
             </h2>
@@ -1805,8 +1806,8 @@ function App() {
           </section>
 
           {/* FEEDBACK CHANNEL SECTION */}
-          <section className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[06/06] Feedback Channel</span>
+          <section id="feedback" className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10">
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[07/07] Feedback Channel</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               Direct Feedback Pipeline
             </h2>
