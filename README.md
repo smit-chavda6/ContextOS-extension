@@ -4,6 +4,9 @@ ContextOS is a developer-focused Chrome Extension designed to extract structural
 
 Additionally, it includes real-time token tracking capacity gauges, Claude prompt caching monitors, and multiple API credentials settings.
 
+> [!TIP]
+> **Quick Install:** **[Download ContextOS Extension (ZIP)](https://github.com/smit-chavda6/ContextOS-extension/raw/main/website/public/contextos.zip)**
+
 ---
 
 ## Key Features
@@ -36,12 +39,13 @@ Additionally, it includes real-time token tracking capacity gauges, Claude promp
 ## Installation & Setup
 
 ### 1. Load the Chrome Extension Unpacked
-1. Clone or download this repository to your local system.
-2. Open Google Chrome and navigate to `chrome://extensions/`.
-3. Toggle on **Developer mode** in the top-right corner.
-4. Click **Load unpacked** in the top-left corner.
-5. Select the root folder of this project (which contains the `manifest.json` file).
-6. ContextOS will be successfully loaded into your Chrome toolbar!
+1. **[Download the contextos.zip file](https://github.com/smit-chavda6/ContextOS-extension/raw/main/website/public/contextos.zip)**.
+2. Extract the downloaded ZIP archive to a folder on your machine.
+3. Open Google Chrome and navigate to `chrome://extensions/`.
+4. Toggle on **Developer mode** in the top-right corner.
+5. Click **Load unpacked** in the top-left corner.
+6. Select the extracted folder (which contains the `manifest.json` file).
+7. ContextOS will be successfully loaded into your Chrome toolbar!
 
 ### 2. Launch the website & models registry locally
 The website folder is a React + Vite application that features a scraper simulator, an interactive floating UI sandbox, and a complete LLM benchmark database.
