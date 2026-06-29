@@ -400,7 +400,7 @@ function App() {
     }
     setFeedbackStatus('sending');
     try {
-      const response = await fetch("https://formsubmit.co/ajax/smit.chavda6@gmail.com", {
+      const response = await fetch("https://formsubmit.co/ajax/smitchavda6756@gmail.com", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1829,7 +1829,7 @@ function App() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full"></span>
-                    <span>Email route: smit.chavda6@gmail.com</span>
+                    <span>Email route: smitchavda6756@gmail.com</span>
                   </div>
                 </div>
               </div>
