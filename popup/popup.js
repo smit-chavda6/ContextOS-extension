@@ -1,3 +1,17 @@
+// Custom Alert Override
+window.alert = function(message) {
+  const alertEl = document.getElementById('custom-alert');
+  const titleEl = document.getElementById('custom-alert-title');
+  const msgEl = document.getElementById('custom-alert-message');
+  if (alertEl && titleEl && msgEl) {
+    titleEl.textContent = 'ContextOS Alert';
+    msgEl.textContent = message;
+    alertEl.classList.remove('hidden');
+  } else {
+    console.warn("Custom alert modal not ready, fallback to native:", message);
+  }
+};
+
 let currentExtraction = null;
 let lastMode = 'normal';
 
@@ -40,6 +54,14 @@ async function ensureContentScript(tabId) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  const okBtn = document.getElementById('btn-custom-alert-ok');
+  if (okBtn) {
+    okBtn.addEventListener('click', () => {
+      const alertEl = document.getElementById('custom-alert');
+      if (alertEl) alertEl.classList.add('hidden');
+    });
+  }
+
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url || '';
   
@@ -268,6 +290,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       // Refresh Saved / Edit view split
       refreshSettingsUI(activeProvider, providerKeys);
+
+      // Redirect new users directly to settings if not configured
+      const hasConfig = providerKeys[activeProvider] && 
+                        (providerKeys[activeProvider].apiKey || 
+                         (activeProvider === 'ollama' && providerKeys[activeProvider].endpoint));
+      if (!hasConfig) {
+        switchTab('settings');
+      }
     });
 
     providerSelect.addEventListener('change', (e) => {
@@ -386,13 +416,44 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
+function switchTab(tabId) {
+  document.querySelectorAll('.nav-tab').forEach(t => {
+    if (t.dataset.tab === tabId) {
+      t.classList.add('active');
+    } else {
+      t.classList.remove('active');
+    }
+  });
+  document.querySelectorAll('.tab-content').forEach(t => {
+    if (t.id === `tab-${tabId}`) {
+      t.classList.remove('hidden');
+    } else {
+      t.classList.add('hidden');
+    }
+  });
+  if (tabId === 'contexts') loadContextsList();
+}
+
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
-    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
-    tab.classList.add('active');
-    document.getElementById(`tab-${tab.dataset.tab}`).classList.remove('hidden');
-    if (tab.dataset.tab === 'contexts') loadContextsList();
+    if (tab.dataset.tab !== 'settings') {
+      chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys'], (res) => {
+        const activeProvider = res.contextos_active_provider || 'openai';
+        const providerKeys = res.contextos_provider_keys || {};
+        const hasConfig = providerKeys[activeProvider] && 
+                          (providerKeys[activeProvider].apiKey || 
+                           (activeProvider === 'ollama' && providerKeys[activeProvider].endpoint));
+        
+        if (!hasConfig) {
+          alert("Please configure and verify your API settings first.");
+          switchTab('settings');
+        } else {
+          switchTab(tab.dataset.tab);
+        }
+      });
+    } else {
+      switchTab(tab.dataset.tab);
+    }
   });
 });
 

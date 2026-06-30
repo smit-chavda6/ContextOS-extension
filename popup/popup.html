@@ -162,6 +162,24 @@
     </div>
   </div>
 
+  <!-- Custom Styled Notification Modal -->
+  <div id="custom-alert" class="modal-overlay hidden">
+    <div class="modal-card animated">
+      <div class="modal-header">
+        <svg class="icon" style="width: 14px; height: 14px; color: var(--text-main); margin-bottom: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span id="custom-alert-title">Notification</span>
+      </div>
+      <div class="modal-body">
+        <p id="custom-alert-message" style="margin: 0;"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-custom-alert-ok" class="btn-primary" style="padding: 8px 18px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">OK</button>
+      </div>
+    </div>
+  </div>
+
   <script src="../utils/storage.js"></script>
   <script src="../utils/azureai.js"></script>
   <script src="../utils/parser.js"></script>
