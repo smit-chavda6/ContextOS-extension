@@ -117,6 +117,9 @@ function App() {
     return 'dark';
   });
 
+  // Custom Alert State
+  const [customAlert, setCustomAlert] = useState(null);
+
   const [selectedPlatform, setSelectedPlatform] = useState('claude');
   const [simulatorTab, setSimulatorTab] = useState('extract'); // 'extract' | 'contexts'
   const [extractionState, setExtractionState] = useState('idle'); // 'idle' | 'loading' | 'result' | 'saved'
@@ -395,7 +398,7 @@ function App() {
   const handleSendFeedback = async (e) => {
     e.preventDefault();
     if (!feedbackEmail.trim() || !feedbackMessage.trim()) {
-      alert('Please fill out both your email and feedback message.');
+      setCustomAlert({ title: "Incomplete Form", message: "Please fill out both your email and feedback message." });
       return;
     }
     setFeedbackStatus('sending');
@@ -1183,7 +1186,7 @@ function App() {
                         <div className="flex gap-2 mt-4 select-none">
                           <button
                             onClick={() => {
-                              alert("Demo Mode: In the actual browser extension, this button opens the original chat thread.");
+                              setCustomAlert({ title: "Demo Mode", message: "In the actual browser extension, this button opens the original chat thread." });
                             }}
                             className="flex-grow flex items-center justify-center gap-1.5 py-2.5 text-[10px] uppercase tracking-wider font-semibold border border-[var(--border)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] transition-all duration-300 rounded-sm cursor-pointer"
                           >
@@ -1937,6 +1940,67 @@ function App() {
         </footer>
 
       </div>
+
+      {/* 3. CUSTOM BEAUTIFUL ALERT MODAL */}
+      <AnimatePresence>
+        {customAlert && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop with blur */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setCustomAlert(null)}
+              className="absolute inset-0 bg-[#050505]/70 backdrop-blur-md"
+            />
+
+            {/* Modal Body */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ type: "spring", duration: 0.4 }}
+              className="relative w-full max-w-md border border-[var(--border)] bg-[var(--bg)] p-6 rounded-sm shadow-[0_25px_50px_-12px_rgba(0,0,0,0.8)] z-10 flex flex-col gap-4 overflow-hidden"
+            >
+              {/* Decorative Subtle Corner Line decoration to feel premium */}
+              <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-[var(--text-main)]"></div>
+              <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-[var(--text-main)]"></div>
+              <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-[var(--text-main)]"></div>
+              <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-[var(--text-main)]"></div>
+
+              {/* Noise grain overlay inside modal to match premium style */}
+              <div className="noise-grain absolute inset-0 pointer-events-none opacity-40 z-0"></div>
+
+              <div className="relative z-10">
+                {/* Header */}
+                <div className="flex items-center gap-3 pb-3 border-b border-[var(--border)] mb-3">
+                  <div className="w-6 h-6 rounded-full border border-[var(--border)] flex items-center justify-center shrink-0">
+                    <Info className="w-3.5 h-3.5 text-[var(--text-main)]" />
+                  </div>
+                  <span className="font-editorial text-sm font-semibold tracking-tight text-[var(--text-main)]">{customAlert.title}</span>
+                </div>
+
+                {/* Content */}
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed font-sans mb-5">
+                  {customAlert.message}
+                </p>
+
+                {/* Actions */}
+                <div className="flex justify-end select-none">
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setCustomAlert(null)}
+                    className="px-6 py-2 text-[10px] uppercase tracking-wider font-semibold bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 rounded-sm cursor-pointer"
+                  >
+                    OK
+                  </motion.button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
