@@ -1212,7 +1212,7 @@ function App() {
           </section>
 
           {/* SIMULATED WORKSPACE DETAILED CODE TRANSCRIPT PANEL (Awwwards Style) */}
-          <section id="features" className="border-b border-[var(--border)] grid grid-cols-1 lg:grid-cols-12 relative">
+          <section id="core-engine" className="border-b border-[var(--border)] grid grid-cols-1 lg:grid-cols-12 relative">
 
             {/* Left box (Platform details & info) */}
             <div className="lg:col-span-4 p-6 md:p-12 lg:p-16 border-r border-[var(--border)] flex flex-col justify-between relative z-20">
@@ -1636,7 +1636,7 @@ function App() {
           </section>
 
           {/* GRID DETAILS PANEL */}
-          <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
+          <section id="features" className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
             <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[04/07] Feature Matrix</span>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
               <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
