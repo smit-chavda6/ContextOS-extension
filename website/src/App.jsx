@@ -1183,7 +1183,7 @@ function App() {
                         <div className="flex gap-2 mt-4 select-none">
                           <button
                             onClick={() => {
-                              alert(`Simulating redirection to active conversation thread: ${viewingCapsule.platform === 'Claude' ? 'https://claude.ai/chat/c5d8a-9f2b' : 'https://chatgpt.com/c/8e3a1-7c9b'}`);
+                              alert("Demo Mode: In the actual browser extension, this button opens the original chat thread.");
                             }}
                             className="flex-grow flex items-center justify-center gap-1.5 py-2.5 text-[10px] uppercase tracking-wider font-semibold border border-[var(--border)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] transition-all duration-300 rounded-sm cursor-pointer"
                           >
