@@ -550,10 +550,10 @@ function App() {
 
           <div className="flex items-center gap-6">
             <nav className="hidden md:flex items-center gap-8 text-xs uppercase tracking-wider text-[var(--text-muted)] font-medium select-none">
-              <a href="#features" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Features</a>
               <a href="#simulator" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Simulator</a>
-              <a href="#install" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Install Guide</a>
+              <a href="#features" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Features</a>
               <a href="/models" className="hover:text-[var(--text-main)] transition-colors transition-editorial">AI Models</a>
+              <a href="#install" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Install Guide</a>
               <a href="#feedback" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Feedback</a>
             </nav>
 
