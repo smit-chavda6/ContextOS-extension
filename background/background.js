@@ -160,7 +160,12 @@ const PROVIDERS = {
     requiresEndpointDeployment: true,
     url: (cfg) => {
       const apiVersion = cfg.apiVersion || '2024-02-15-preview';
-      return `${stripTrailingSlash(cfg.endpoint)}/openai/deployments/${cfg.deployment}/chat/completions?api-version=${apiVersion}`;
+      let endpoint = stripTrailingSlash(cfg.endpoint);
+      // Clean up accidental paths pasted by users
+      if (endpoint.includes('/openai/')) endpoint = endpoint.split('/openai/')[0];
+      if (endpoint.includes('/api/projects/')) endpoint = endpoint.split('/api/projects/')[0];
+      
+      return `${endpoint}/openai/deployments/${cfg.deployment}/chat/completions?api-version=${apiVersion}`;
     },
     headers: (cfg) => ({
       'Content-Type': 'application/json',
