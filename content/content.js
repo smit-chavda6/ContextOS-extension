@@ -30,21 +30,56 @@ function extractChat() {
   return { platform, chatTitle, messages, url: window.location.href, extractedAt: Date.now() };
 }
 
+// Claude (ProseMirror), ChatGPT, and Gemini (Quill) all wrap their input
+// box in a framework-controlled rich-text editor with its own internal
+// document model. Overwriting .innerText directly and firing a synthetic
+// Event('input') doesn't reliably reach that internal model — these
+// editors listen for real edit-command events. execCommand('insertText')
+// dispatches genuine beforeinput/input events that the editor is built to
+// intercept and sync from, so it's tried first; the raw overwrite is kept
+// as an automatic fallback if execCommand is unavailable or fails.
+function insertTextIntoContentEditable(editor, text) {
+  editor.focus();
+
+  // Collapse the caret to the start so the inserted text lands before
+  // whatever the user already typed (matching the previous "text +
+  // existing" prepend behavior).
+  const startRange = document.createRange();
+  startRange.selectNodeContents(editor);
+  startRange.collapse(true);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(startRange);
+
+  let inserted = false;
+  try {
+    inserted = document.execCommand('insertText', false, text);
+  } catch (e) {
+    inserted = false;
+  }
+
+  if (!inserted) {
+    const existing = editor.innerText;
+    editor.innerText = text + existing;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // Leave the caret at the end so the user can keep typing after the
+  // injected context instead of in the middle of it.
+  const endRange = document.createRange();
+  endRange.selectNodeContents(editor);
+  endRange.collapse(false);
+  const endSel = window.getSelection();
+  endSel.removeAllRanges();
+  endSel.addRange(endRange);
+}
+
 function injectClaude(text) {
   const editor = document.querySelector('[contenteditable="true"][data-testid="chat-input"]')
     || document.querySelector('.ProseMirror')
     || document.querySelector('[contenteditable="true"]');
   if (!editor) return { success: false, error: 'Could not find Claude input' };
-  editor.focus();
-  const existing = editor.innerText;
-  editor.innerText = text + existing;
-  editor.dispatchEvent(new Event('input', { bubbles: true }));
-  const range = document.createRange();
-  range.selectNodeContents(editor);
-  range.collapse(false);
-  const sel = window.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(range);
+  insertTextIntoContentEditable(editor, text);
   return { success: true };
 }
 
@@ -52,9 +87,7 @@ function injectChatGPT(text) {
   const editor = document.querySelector('#prompt-textarea')
     || document.querySelector('[contenteditable="true"]');
   if (!editor) return { success: false, error: 'Could not find ChatGPT input' };
-  editor.focus();
-  editor.innerText = text + editor.innerText;
-  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  insertTextIntoContentEditable(editor, text);
   return { success: true };
 }
 
@@ -62,9 +95,7 @@ function injectGemini(text) {
   const editor = document.querySelector('.ql-editor')
     || document.querySelector('[contenteditable="true"]');
   if (!editor) return { success: false, error: 'Could not find Gemini input' };
-  editor.focus();
-  editor.innerText = text + editor.innerText;
-  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  insertTextIntoContentEditable(editor, text);
   return { success: true };
 }
 
@@ -494,14 +525,14 @@ function loadFloatingContexts(container) {
       const staleIcon = isStale ? `<svg style="width:14px; height:14px; margin-right:8px; flex-shrink:0; color:var(--warning);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4M12 16h.01M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0z"/></svg>` : '';
       const staleBadge = isStale ? `<span style="font-size: 8px; border: 1px solid var(--warning); color: var(--warning); padding: 1px 5px; text-transform: uppercase; letter-spacing: 0.5px; border-radius: 2px; font-family: 'Inter', -apple-system, sans-serif; font-weight: 600; margin-left: 8px; display: inline-block; vertical-align: middle;">Outdated</span>` : '';
 
-      const techPreview = (c.techStack || [])
+      const techPreview = escapeHtml((c.techStack || [])
         .slice(0, 3)
         .map(t => t.length > 35 ? t.slice(0, 35) + '...' : t)
-        .join(' / ');
+        .join(' / '));
 
       btn.innerHTML = `
         <div style="font-family:'Playfair Display', 'Georgia', 'Cambria', 'Times New Roman', Times, serif; font-size:15px; color:var(--text-main); margin-bottom:8px; text-align:left; display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:4px;">
-          ${staleIcon} ${c.projectName || 'Unnamed Archive'} ${staleBadge}
+          ${staleIcon} ${escapeHtml(c.projectName || 'Unnamed Archive')} ${staleBadge}
         </div>
         <div style="font-size:10px; color:var(--text-muted); text-align:left; text-transform:uppercase; letter-spacing:0.5px;">${techPreview || 'No tech stack'}</div>
       `;
@@ -710,7 +741,7 @@ function showFloatingExtractionError(container, message, mode) {
       <svg style="width:24px; height:24px; color:var(--danger); margin-bottom:12px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>
-      <div style="color:var(--danger); font-size:11px; margin-bottom:16px; line-height:1.5;">${message}</div>
+      <div style="color:var(--danger); font-size:11px; margin-bottom:16px; line-height:1.5;">${escapeHtml(message)}</div>
     </div>
   `;
 
@@ -780,8 +811,8 @@ function showFloatingExtractionResult(container, data, platform, mode) {
 
   // Result preview fields
   const fields = [
-    { label: 'Project', value: data.projectName || 'Unknown' },
-    { label: 'Tech Stack', value: (data.techStack || []).join(', ') || 'None detected' },
+    { label: 'Project', value: escapeHtml(data.projectName || 'Unknown') },
+    { label: 'Tech Stack', value: escapeHtml((data.techStack || []).join(', ') || 'None detected') },
     { label: 'Goals', value: `${(data.goals || []).length} found` },
     { label: 'Decisions', value: `${(data.decisions || []).length} found` }
   ];
@@ -802,7 +833,7 @@ function showFloatingExtractionResult(container, data, platform, mode) {
     summaryBlock.style.cssText = 'margin-top:12px; padding:12px; background:var(--bg-card); border:1px solid var(--border); border-radius:6px;';
     summaryBlock.innerHTML = `
       <div style="color:var(--text-muted); font-size:9px; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; font-weight:500;">Summary</div>
-      <div style="color:var(--text-muted); font-size:11px; line-height:1.5;">${data.summary}</div>
+      <div style="color:var(--text-muted); font-size:11px; line-height:1.5;">${escapeHtml(data.summary)}</div>
     `;
     container.appendChild(summaryBlock);
   }
@@ -1052,12 +1083,12 @@ function showFloatingExtractionResult(container, data, platform, mode) {
                 <span>Capsule Details</span>
                 <span class="capsule-badge">SAVED</span>
               </div>
-              <div class="capsule-title">${data.projectName || 'Unnamed Context'}</div>
+              <div class="capsule-title">${escapeHtml(data.projectName || 'Unnamed Context')}</div>
               <div class="capsule-divider"></div>
               <div class="capsule-details">
                 <div class="detail-row">
                   <span class="detail-label">Tech Stack</span>
-                  <span class="detail-value">${(data.techStack || []).join(', ') || 'General'}</span>
+                  <span class="detail-value">${escapeHtml((data.techStack || []).join(', ') || 'General')}</span>
                 </div>
                 <div class="detail-row">
                   <span class="detail-label">Key Goals</span>

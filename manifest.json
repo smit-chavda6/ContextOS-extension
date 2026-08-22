@@ -52,6 +52,7 @@
         "https://chat.deepseek.com/*"
       ],
       "js": [
+        "utils/dom.js",
         "content/extractors/claude.js",
         "content/extractors/chatgpt.js",
         "content/extractors/gemini.js",

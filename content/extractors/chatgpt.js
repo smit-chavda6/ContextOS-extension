@@ -11,5 +11,11 @@ function extractChatGPT() {
     }
   });
 
-  return messages;
+  if (messages.length > 0) return messages;
+
+  // Fallback: [data-message-author-role] is the only selector this relies
+  // on. If ChatGPT ever renames or removes it, degrade to the same
+  // structural heuristic used for Claude/DeepSeek instead of returning
+  // nothing.
+  return extractAlternatingConversationFallback();
 }

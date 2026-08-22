@@ -9,48 +9,14 @@ async function getAllCapsules() {
 }
 
 async function saveCapsule(capsule) {
-  const capsules = await getAllCapsules();
-  
-  const textToEmbed = [
-    capsule.data?.projectName || capsule.projectName || '',
-    (capsule.data?.techStack || []).join(' '),
-    capsule.data?.summary || '',
-    (capsule.data?.goals || []).join(' ')
-  ].join(' ').trim();
-
-  let embedding = null;
-  if (textToEmbed) {
-    try {
-      const res = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ action: 'generateEmbedding', text: textToEmbed }, resolve);
-      });
-      if (res && res.success) {
-        embedding = res.embedding;
-      }
-    } catch (e) {
-      console.error('Failed to generate embedding:', e);
-    }
-  }
-
-  const newCapsule = {
-    id: Date.now().toString(),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    platform: capsule.platform,
-    projectName: capsule.projectName || capsule.data?.projectName || 'Unnamed project',
-    embedding: embedding,
-    sourceUrl: capsule.sourceUrl || '',
-    ...capsule.data
-  };
-
-  capsules.push(newCapsule);
-
   return new Promise((resolve, reject) => {
-    chrome.storage.local.set({ [STORAGE_KEY]: capsules }, () => {
+    chrome.runtime.sendMessage({ action: 'saveCapsule', capsule }, (response) => {
       if (chrome.runtime.lastError) {
-        reject(chrome.runtime.lastError);
+        reject(new Error(chrome.runtime.lastError.message));
+      } else if (response && response.success) {
+        resolve(response.capsule);
       } else {
-        resolve(newCapsule);
+        reject(new Error((response && response.error) || 'Failed to save capsule'));
       }
     });
   });

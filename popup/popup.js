@@ -38,6 +38,7 @@ async function ensureContentScript(tabId) {
       await chrome.scripting.executeScript({
         target: { tabId: tabId },
         files: [
+          "utils/dom.js",
           "content/extractors/claude.js",
           "content/extractors/chatgpt.js",
           "content/extractors/gemini.js",
@@ -145,7 +146,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       ollama: { model: 'llama3', endpoint: 'http://localhost:11434/v1' },
       perplexity: { model: 'sonar' },
       openrouter: { model: 'meta-llama/llama-3-8b-instruct:free', endpoint: 'https://openrouter.ai/api/v1' },
-      azure: { apiVersion: '2024-12-01-preview' }
+      azure: { apiVersion: '2024-02-15-preview' },
+      custom: {}
     };
     const keyInput = document.getElementById('settings-key');
     const modelInput = document.getElementById('settings-model');
@@ -565,8 +567,21 @@ async function extractContext(mode = 'normal') {
       return;
     }
 
-    const extracted = await extractContextFromChat(chatResult.messages, chatResult.chatTitle, mode);
-    
+    const extracted = await new Promise((resolve) => {
+      chrome.runtime.sendMessage({
+        action: 'extractContext',
+        messages: chatResult.messages,
+        chatTitle: chatResult.chatTitle,
+        mode: mode
+      }, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve({ success: false, error: chrome.runtime.lastError.message });
+        } else {
+          resolve(response || { success: false, error: 'No response from background script.' });
+        }
+      });
+    });
+
     if (!extracted.success) {
       showError('AI extraction failed. ' + extracted.error);
       return;
@@ -608,14 +623,14 @@ function showResult(data) {
   preview.innerHTML = `
     <div class="field">
       <span class="label">Project</span>
-      <input type="text" id="edit-project-name" value="${data.projectName || 'Unknown'}" title="Edit Project Name"
+      <input type="text" id="edit-project-name" value="${escapeHtml(data.projectName || 'Unknown')}" title="Edit Project Name"
              style="background:transparent; border:none; border-bottom:1px solid #333; color:white; text-align:right; font-family:inherit; font-size:13px; width:150px; outline:none; transition: border-color 0.2s;"
              onfocus="this.style.borderColor='#6366f1'" onblur="this.style.borderColor='#333'">
     </div>
     <div class="field"><span class="label">Goals</span><span>${(data.goals || []).length} found</span></div>
-    <div class="field"><span class="label">Tech stack</span><span>${(data.techStack || []).join(', ') || 'None'}</span></div>
+    <div class="field"><span class="label">Tech stack</span><span>${escapeHtml((data.techStack || []).join(', ') || 'None')}</span></div>
     <div class="field"><span class="label">Decisions</span><span>${(data.decisions || []).length} found</span></div>
-    <div class="field summary"><span>${data.summary || ''}</span></div>
+    <div class="field summary"><span>${escapeHtml(data.summary || '')}</span></div>
   `;
   
   document.getElementById('edit-project-name').addEventListener('input', (e) => {
@@ -652,13 +667,13 @@ async function loadContextsList() {
 
   empty.classList.add('hidden');
   list.innerHTML = capsules.sort((a,b) => b.createdAt - a.createdAt).map((c, i) => `
-    <div class="capsule-item animated" style="animation-delay: ${i * 0.05}s" data-id="${c.id}">
+    <div class="capsule-item animated" style="animation-delay: ${i * 0.05}s" data-id="${escapeHtml(c.id)}">
       <div class="capsule-item-top">
-        <span class="capsule-name">${c.projectName || 'Unnamed'}</span>
+        <span class="capsule-name">${escapeHtml(c.projectName || 'Unnamed')}</span>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <span class="capsule-platform">${c.platform}</span>
+          <span class="capsule-platform">${escapeHtml(c.platform)}</span>
           ${c.sourceUrl ? `
-            <span class="btn-source-icon" data-url="${c.sourceUrl}" style="cursor: pointer; display: inline-flex; align-items: center; color: var(--text-muted); opacity: 0.7; transition: opacity 0.2s;" title="Open original chat thread">
+            <span class="btn-source-icon" data-url="${escapeHtml(c.sourceUrl)}" style="cursor: pointer; display: inline-flex; align-items: center; color: var(--text-muted); opacity: 0.7; transition: opacity 0.2s;" title="Open original chat thread">
               <svg style="width: 11px; height: 11px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <polyline points="15 3 21 3 21 9"/>
@@ -672,7 +687,7 @@ async function loadContextsList() {
       <div class="capsule-tags">
         ${(c.techStack || []).slice(0, 4).map(t => {
           const cleanTag = t.length > 25 ? t.slice(0, 25) + '...' : t;
-          return `<span class="tag">${cleanTag}</span>`;
+          return `<span class="tag">${escapeHtml(cleanTag)}</span>`;
         }).join('')}
       </div>
       <div class="capsule-actions">
@@ -784,17 +799,17 @@ async function viewContext(id) {
     
     <div class="detail-block fade-in" style="animation-delay: 0.1s;">
       <div class="detail-label">Project Identity</div>
-      <input type="text" id="view-project-name" value="${c.projectName || 'Unknown'}" title="Rename Project"
+      <input type="text" id="view-project-name" value="${escapeHtml(c.projectName || 'Unknown')}" title="Rename Project"
              style="background:transparent; border:none; border-bottom:1px dashed #333; color:var(--text-main); font-family:'Playfair Display', serif; font-size:16px; width:100%; outline:none; transition: border-color 0.2s; padding-bottom:4px;"
              onfocus="this.style.borderColor='#6366f1'" onblur="this.style.borderColor='#333'">
     </div>
     <div class="detail-block fade-in" style="animation-delay: 0.15s;">
       <div class="detail-label">Executive Summary</div>
-      <div class="detail-val" style="font-family:'Inter', sans-serif;">${c.summary || 'None'}</div>
+      <div class="detail-val" style="font-family:'Inter', sans-serif;">${escapeHtml(c.summary || 'None')}</div>
     </div>
     <div class="detail-block fade-in" style="animation-delay: 0.2s;">
       <div class="detail-label">Technology Stack</div>
-      <div class="detail-val" style="font-family:'Inter', sans-serif;">${(c.techStack || []).join(' / ') || 'None'}</div>
+      <div class="detail-val" style="font-family:'Inter', sans-serif;">${escapeHtml((c.techStack || []).join(' / ') || 'None')}</div>
     </div>
     ${(c.codeVault && c.codeVault.length > 0) ? `
     <div class="detail-block fade-in" style="animation-delay: 0.25s;">
@@ -802,20 +817,20 @@ async function viewContext(id) {
       ${c.codeVault.map(cv => `
         <div class="code-vault-block">
           <div class="code-vault-header">
-            <span>${cv.filename || 'Snippet'}</span>
-            <span>${cv.language || 'Code'}</span>
+            <span>${escapeHtml(cv.filename || 'Snippet')}</span>
+            <span>${escapeHtml(cv.language || 'Code')}</span>
           </div>
-          <pre class="code-vault-pre"><code>${cv.code.replace(/</g, '&lt;')}</code></pre>
+          <pre class="code-vault-pre"><code>${escapeHtml(cv.code)}</code></pre>
         </div>
       `).join('')}
     </div>` : ''}
     <div class="detail-block fade-in" style="animation-delay: 0.3s;">
       <div class="detail-label">Strategic Goals</div>
-      <ul>${(c.goals || []).map(g => `<li>${g}</li>`).join('')}</ul>
+      <ul>${(c.goals || []).map(g => `<li>${escapeHtml(g)}</li>`).join('')}</ul>
     </div>
     <div class="detail-block fade-in" style="animation-delay: 0.35s;">
       <div class="detail-label">Architectural Decisions</div>
-      <ul>${(c.decisions || []).map(d => `<li>${d}</li>`).join('')}</ul>
+      <ul>${(c.decisions || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>
     </div>
   `;
 
