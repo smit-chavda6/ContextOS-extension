@@ -30,6 +30,133 @@ function extractChat() {
   return { platform, chatTitle, messages, url: window.location.href, extractedAt: Date.now() };
 }
 
+// ── Conversation data from the platforms' own APIs ──
+// DOM scraping misses turns that are virtualized or not yet rendered and
+// picks up UI text ("Copy", "Edit"). The JSON the web apps load has the
+// whole active branch with real roles. These endpoints are undocumented,
+// so any failure falls back to DOM extraction. Requests are same-origin
+// with the user's existing session and never leave the page.
+
+const API_FETCH_TIMEOUT_MS = 10000;
+
+function getConversationIdFromUrl(pattern) {
+  const match = window.location.pathname.match(pattern);
+  return match ? match[1] : null;
+}
+
+async function fetchSameOriginJson(path, headers = {}) {
+  const res = await fetch(`${window.location.origin}${path}`, {
+    credentials: 'include',
+    headers,
+    signal: AbortSignal.timeout(API_FETCH_TIMEOUT_MS)
+  });
+  if (!res.ok) throw new Error(`${path.split('?')[0]} returned ${res.status}`);
+  return res.json();
+}
+
+// Follows parent links back from the current leaf, so edited/regenerated
+// branches that aren't on screen are left out.
+function walkBranch(nodesById, leafId, getParentId) {
+  const chain = [];
+  const seen = new Set();
+  let id = leafId;
+  while (id && nodesById.has(id) && !seen.has(id)) {
+    seen.add(id);
+    const node = nodesById.get(id);
+    chain.push(node);
+    id = getParentId(node);
+  }
+  return chain.reverse();
+}
+
+function claudeMessageText(message) {
+  if (Array.isArray(message.content)) {
+    const text = message.content
+      .filter(block => block && block.type === 'text' && typeof block.text === 'string')
+      .map(block => block.text)
+      .join('\n\n')
+      .trim();
+    if (text) return text;
+  }
+  return typeof message.text === 'string' ? message.text.trim() : '';
+}
+
+async function fetchClaudeConversation() {
+  const convoId = getConversationIdFromUrl(/\/chat\/([0-9a-f-]{36})/i);
+  const orgId = document.cookie.split('; ').find(row => row.startsWith('lastActiveOrg='))?.split('=')[1];
+  if (!convoId || !orgId) return null;
+
+  const data = await fetchSameOriginJson(
+    `/api/organizations/${orgId}/chat_conversations/${convoId}?tree=True&rendering_mode=messages&render_all_tools=true`
+  );
+  const list = Array.isArray(data.chat_messages) ? data.chat_messages : [];
+  if (list.length === 0) return null;
+
+  const byId = new Map(list.map(m => [m.uuid, m]));
+  const ordered = data.current_leaf_message_uuid && byId.has(data.current_leaf_message_uuid)
+    ? walkBranch(byId, data.current_leaf_message_uuid, m => m.parent_message_uuid)
+    : [...list].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+
+  return ordered
+    .map(m => ({ role: m.sender === 'human' ? 'user' : 'assistant', content: claudeMessageText(m) }))
+    .filter(m => m.content);
+}
+
+function chatgptMessageText(message) {
+  const type = message.content?.content_type;
+  if (type !== 'text' && type !== 'multimodal_text') return '';
+  const parts = message.content.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts.filter(p => typeof p === 'string').join('\n').trim();
+}
+
+async function fetchChatGPTConversation() {
+  const convoId = getConversationIdFromUrl(/\/c\/([0-9a-f-]{36})/i);
+  if (!convoId) return null;
+
+  const session = await fetchSameOriginJson('/api/auth/session');
+  if (!session?.accessToken) return null;
+  const data = await fetchSameOriginJson(`/backend-api/conversation/${convoId}`, {
+    Authorization: `Bearer ${session.accessToken}`
+  });
+
+  const byId = new Map(Object.entries(data.mapping || {}));
+  if (!data.current_node || !byId.has(data.current_node)) return null;
+
+  return walkBranch(byId, data.current_node, node => node.parent)
+    .map(node => node.message)
+    .filter(msg => msg
+      && (msg.author?.role === 'user' || msg.author?.role === 'assistant')
+      && (!msg.recipient || msg.recipient === 'all') // skip tool calls
+      && !msg.metadata?.is_visually_hidden_from_conversation)
+    .map(msg => ({ role: msg.author.role, content: chatgptMessageText(msg) }))
+    .filter(m => m.content);
+}
+
+const API_EXTRACTORS = {
+  claude: fetchClaudeConversation,
+  chatgpt: fetchChatGPTConversation
+};
+
+// Used when building a capsule (not by the live token counter, which stays
+// on the cheap synchronous DOM read).
+async function extractChatFull() {
+  const domResult = extractChat();
+  const apiExtractor = API_EXTRACTORS[domResult.platform];
+  if (!apiExtractor) return domResult;
+
+  try {
+    const messages = await apiExtractor();
+    if (messages && messages.length > 0) {
+      const { error, ...rest } = domResult;
+      return { ...rest, messages, source: 'api' };
+    }
+  } catch (err) {
+    console.warn('[ContextOS] API extraction failed, using page content instead:', err.message);
+  }
+  return { ...domResult, source: 'dom' };
+}
+
 // Claude (ProseMirror), ChatGPT, and Gemini (Quill) all wrap their input
 // box in a framework-controlled rich-text editor with its own internal
 // document model. Overwriting .innerText directly and firing a synthetic
@@ -165,14 +292,53 @@ function formatCapsuleForInject(capsule) {
   return lines.join('\n');
 }
 
-function applyContextOSStyles() {
-  if (document.getElementById('contextos-styles')) return;
+// The widget lives in a shadow root so host-page CSS can't restyle it, its
+// class names can't leak into the page, and its own DOM churn (timers,
+// tooltips, toasts) doesn't trigger the page MutationObserver below.
+let uiRoot = null;
+
+function getUIRoot() {
+  if (uiRoot) return uiRoot;
+  let host = document.getElementById('contextos-root');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'contextos-root';
+    document.body.appendChild(host);
+  }
+  uiRoot = host.shadowRoot || host.attachShadow({ mode: 'open' });
+  applyContextOSStyles(uiRoot);
+  return uiRoot;
+}
+
+function uiEl(id) {
+  return uiRoot ? uiRoot.getElementById(id) : null;
+}
+
+// @font-face is ignored inside shadow roots, so the bundled fonts are
+// registered on the document under ContextOS-specific family names that
+// can't collide with the host page's own fonts.
+function registerContextOSFonts() {
+  if (!document.fonts || !chrome.runtime.getURL) return;
+  const faces = [
+    ['ContextOS Inter', 'fonts/inter-latin.woff2', { weight: '300 600' }],
+    ['ContextOS Playfair', 'fonts/playfair-latin.woff2', { weight: '400 600' }],
+    ['ContextOS Playfair', 'fonts/playfair-italic-latin.woff2', { weight: '400', style: 'italic' }]
+  ];
+  faces.forEach(([family, file, descriptors]) => {
+    const face = new FontFace(family, `url(${chrome.runtime.getURL(file)}) format('woff2')`, descriptors);
+    document.fonts.add(face);
+    face.load().catch(() => {}); // system fonts in the stack take over
+  });
+}
+
+function applyContextOSStyles(root) {
+  if (root.getElementById('contextos-styles')) return;
+  registerContextOSFonts();
   const style = document.createElement('style');
   style.id = 'contextos-styles';
   style.textContent = `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap');
-    
-    #contextos-floating-ui {
+    :host {
+      all: initial;
       --bg: #050505;
       --bg-card: #0a0a0a;
       --bg-hover: #171717;
@@ -182,7 +348,7 @@ function applyContextOSStyles() {
       --danger: #ef4444;
       --warning: #f59e0b;
     }
-    #contextos-floating-ui.light {
+    :host([data-theme="light"]) {
       --bg: #fafafa;
       --bg-card: #ffffff;
       --bg-hover: #f0f0f0;
@@ -191,14 +357,30 @@ function applyContextOSStyles() {
       --border: #e5e5e5;
       --warning: #d97706;
     }
-    #contextos-floating-ui * {
+    * {
       box-sizing: border-box;
     }
-    #contextos-floating-ui *::-webkit-scrollbar { width: 4px; }
-    #contextos-floating-ui *::-webkit-scrollbar-track { background: transparent; }
-    #contextos-floating-ui *::-webkit-scrollbar-thumb { background: var(--border); }
+    *::-webkit-scrollbar { width: 4px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: var(--border); }
+    @keyframes contextos-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes contexts-fade-in {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 0.98; transform: scale(1); }
+    }
   `;
-  document.head.appendChild(style);
+  root.appendChild(style);
+}
+
+function setUITheme(isLight) {
+  const host = document.getElementById('contextos-root');
+  if (host) host.dataset.theme = isLight ? 'light' : 'dark';
+  const container = uiEl('contextos-floating-ui');
+  if (container) container.classList.toggle('light', isLight);
+  const logoImg = uiEl('contextos-floating-logo');
+  if (logoImg && chrome.runtime.getURL) {
+    logoImg.src = chrome.runtime.getURL(isLight ? 'icons/logo-light.png' : 'icons/logo.png');
+  }
 }
 
 function getEditorElement() {
@@ -211,12 +393,11 @@ function getEditorElement() {
 }
 
 function injectFloatingUI() {
-  if (document.getElementById('contextos-floating-ui')) return;
   // The popup can inject this script into any tab via activeTab; only show
   // the widget on supported chat sites.
   if (!detectPlatform()) return;
-  
-  applyContextOSStyles();
+  const root = getUIRoot();
+  if (uiEl('contextos-floating-ui')) return;
 
   const container = document.createElement('div');
   container.id = 'contextos-floating-ui';
@@ -227,38 +408,16 @@ function injectFloatingUI() {
     flex-direction: column;
     align-items: flex-end;
     gap: 12px;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'ContextOS Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     bottom: 24px;
     right: 24px;
   `;
 
-  // Fetch theme preference
-  try {
-    chrome.storage.local.get(['contextos_theme'], (result) => {
-      if (result.contextos_theme === 'light') {
-        container.classList.add('light');
-      }
-    });
-  } catch (e) {}
-  
-  const logoUrl = chrome.runtime.getURL ? chrome.runtime.getURL('icons/logo.png') : '';
-  const logoLightUrl = chrome.runtime.getURL ? chrome.runtime.getURL('icons/logo-light.png') : '';
-  
   const logoImg = document.createElement('img');
   logoImg.id = 'contextos-floating-logo';
   logoImg.style.cssText = 'width: 20px; height: 20px; object-fit: contain; transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);';
   logoImg.alt = "ContextOS";
   
-  // Set initial logo source based on active theme
-  chrome.storage.local.get(['contextos_theme'], (result) => {
-    if (result.contextos_theme === 'light') {
-      container.classList.add('light');
-      logoImg.src = logoLightUrl;
-    } else {
-      logoImg.src = logoUrl;
-    }
-  });
-
   const toggleBtn = document.createElement('button');
   toggleBtn.style.cssText = `
     display: flex;
@@ -320,16 +479,13 @@ function injectFloatingUI() {
   };
 
   document.addEventListener('click', (event) => {
-    if (menu.style.display === 'block') {
-      if (!document.body.contains(event.target)) {
-        return;
-      }
-      if (!menu.contains(event.target) && !toggleBtn.contains(event.target)) {
-        menu.style.display = 'none';
-      }
+    if (menu.style.display !== 'block') return;
+    const path = event.composedPath();
+    if (!path.includes(menu) && !path.includes(toggleBtn)) {
+      menu.style.display = 'none';
     }
   });
-  
+
   container.appendChild(menu);
   
   // Progress Ring & Tooltip Wrapper
@@ -418,7 +574,12 @@ function injectFloatingUI() {
   };
 
   container.appendChild(wrapper);
-  document.body.appendChild(container);
+  root.appendChild(container);
+
+  // After mounting, so the logo/container lookups in setUITheme resolve
+  chrome.storage.local.get(['contextos_theme'], (result) => {
+    setUITheme(result.contextos_theme === 'light');
+  });
 
   // Initialize features
   setTimeout(() => {
@@ -526,7 +687,7 @@ function loadFloatingContexts(container) {
       const isSkippedForThisCapsule = skippedStaleCapsules.includes(c.id);
       
       const staleIcon = isStale ? `<svg style="width:14px; height:14px; margin-right:8px; flex-shrink:0; color:var(--warning);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4M12 16h.01M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0z"/></svg>` : '';
-      const staleBadge = isStale ? `<span style="font-size: 8px; border: 1px solid var(--warning); color: var(--warning); padding: 1px 5px; text-transform: uppercase; letter-spacing: 0.5px; border-radius: 2px; font-family: 'Inter', -apple-system, sans-serif; font-weight: 600; margin-left: 8px; display: inline-block; vertical-align: middle;">Outdated</span>` : '';
+      const staleBadge = isStale ? `<span style="font-size: 8px; border: 1px solid var(--warning); color: var(--warning); padding: 1px 5px; text-transform: uppercase; letter-spacing: 0.5px; border-radius: 2px; font-family: 'ContextOS Inter', -apple-system, sans-serif; font-weight: 600; margin-left: 8px; display: inline-block; vertical-align: middle;">Outdated</span>` : '';
 
       const techPreview = escapeHtml((c.techStack || [])
         .slice(0, 3)
@@ -534,7 +695,7 @@ function loadFloatingContexts(container) {
         .join(' / '));
 
       btn.innerHTML = `
-        <div style="font-family:'Playfair Display', 'Georgia', 'Cambria', 'Times New Roman', Times, serif; font-size:15px; color:var(--text-main); margin-bottom:8px; text-align:left; display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:4px;">
+        <div style="font-family:'ContextOS Playfair', 'Georgia', 'Cambria', 'Times New Roman', Times, serif; font-size:15px; color:var(--text-main); margin-bottom:8px; text-align:left; display:flex; align-items:center; justify-content:flex-start; flex-wrap:wrap; gap:4px;">
           ${staleIcon} ${escapeHtml(c.projectName || 'Unnamed Archive')} ${staleBadge}
         </div>
         <div style="font-size:10px; color:var(--text-muted); text-align:left; text-transform:uppercase; letter-spacing:0.5px;">${techPreview || 'No tech stack'}</div>
@@ -557,7 +718,7 @@ function loadFloatingContexts(container) {
       btn.onmouseout = () => { btn.style.background = 'transparent'; };
       
       btn.onclick = () => {
-        const menuEl = document.getElementById('contextos-floating-ui')?.querySelector('div');
+        const menuEl = uiEl('contextos-floating-ui')?.querySelector('div');
         if (isStale && !isSkippedForThisCapsule) {
           if (menuEl) {
             showFloatingConfirm(
@@ -691,7 +852,7 @@ function loadFloatingExtraction(container) {
   container.appendChild(btnDeep);
 }
 
-function runFloatingExtraction(container, mode) {
+async function runFloatingExtraction(container, mode) {
   // Show loading state
   container.innerHTML = `
     <div style="text-align:center; padding:30px 0;">
@@ -707,16 +868,8 @@ function runFloatingExtraction(container, mode) {
     </div>
   `;
 
-  // Add spinner keyframes if not already added
-  if (!document.getElementById('contextos-spinner-style')) {
-    const style = document.createElement('style');
-    style.id = 'contextos-spinner-style';
-    style.textContent = `@keyframes contextos-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`;
-    document.head.appendChild(style);
-  }
-
   // Extract chat messages
-  const chatResult = extractChat();
+  const chatResult = await extractChatFull();
   
   if (chatResult.error || !chatResult.messages || chatResult.messages.length === 0) {
     showFloatingExtractionError(container, chatResult.error || 'Could not read the chat. Make sure you have an active conversation.', mode);
@@ -935,7 +1088,7 @@ function showFloatingExtractionResult(container, data, platform, mode) {
               animation: draw-check 0.5s 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
             }
             .success-title {
-              font-family: 'Inter', sans-serif;
+              font-family: 'ContextOS Inter', sans-serif;
               font-weight: 600;
               font-size: 11px;
               color: var(--text-muted);
@@ -946,7 +1099,7 @@ function showFloatingExtractionResult(container, data, platform, mode) {
               animation: fade-in-up 0.5s 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
             }
             .success-subtitle {
-              font-family: 'Playfair Display', 'Georgia', serif;
+              font-family: 'ContextOS Playfair', 'Georgia', serif;
               font-style: italic;
               font-size: 18px;
               color: var(--text-main);
@@ -1175,8 +1328,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'ping') {
       sendResponse({ success: true });
     } else if (request.action === 'extractChat') {
-      const result = extractChat();
-      sendResponse(result);
+      extractChatFull()
+        .then(sendResponse)
+        .catch(err => sendResponse({ error: err.message, messages: [] }));
     } else if (request.action === 'injectText') {
       const result = injectText(request.text);
       sendResponse(result);
@@ -1189,19 +1343,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.contextos_theme) {
-    const container = document.getElementById('contextos-floating-ui');
-    const logoImg = document.getElementById('contextos-floating-logo');
-    if (container) {
-      const logoLightUrl = chrome.runtime.getURL ? chrome.runtime.getURL('icons/logo-light.png') : '';
-      const logoUrl = chrome.runtime.getURL ? chrome.runtime.getURL('icons/logo.png') : '';
-      if (changes.contextos_theme.newValue === 'light') {
-        container.classList.add('light');
-        if (logoImg) logoImg.src = logoLightUrl;
-      } else {
-        container.classList.remove('light');
-        if (logoImg) logoImg.src = logoUrl;
-      }
-    }
+    setUITheme(changes.contextos_theme.newValue === 'light');
   }
 });
 
@@ -1230,18 +1372,6 @@ function showFloatingConfirm(menu, message, onConfirm, onCancel) {
     box-sizing: border-box;
     animation: contexts-fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   `;
-
-  if (!document.getElementById('contextos-fade-style')) {
-    const style = document.createElement('style');
-    style.id = 'contextos-fade-style';
-    style.textContent = `
-      @keyframes contexts-fade-in {
-        from { opacity: 0; transform: scale(0.96); }
-        to { opacity: 0.98; transform: scale(1); }
-      }
-    `;
-    document.head.appendChild(style);
-  }
 
   overlay.innerHTML = `
     <svg style="width: 28px; height: 28px; color: var(--warning); margin-bottom: 16px; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/></svg>
@@ -1282,7 +1412,7 @@ function showFloatingConfirm(menu, message, onConfirm, onCancel) {
   btnConfirm.onmouseover = () => { btnConfirm.style.opacity = '0.9'; };
   btnConfirm.onmouseout = () => { btnConfirm.style.opacity = '1'; };
   btnConfirm.onclick = () => {
-    const skipCheckbox = document.getElementById('contextos-skip-warning');
+    const skipCheckbox = uiEl('contextos-skip-warning');
     const skipChecked = skipCheckbox ? skipCheckbox.checked : false;
     overlay.remove();
     onConfirm(skipChecked);
@@ -1330,7 +1460,7 @@ function showFloatingConfirm(menu, message, onConfirm, onCancel) {
 }
 
 function showFloatingToast(message) {
-  let toastContainer = document.getElementById('contextos-toast-container');
+  let toastContainer = uiEl('contextos-toast-container');
   if (!toastContainer) {
     toastContainer = document.createElement('div');
     toastContainer.id = 'contextos-toast-container';
@@ -1344,7 +1474,7 @@ function showFloatingToast(message) {
       gap: 10px;
       pointer-events: none;
     `;
-    document.body.appendChild(toastContainer);
+    getUIRoot().appendChild(toastContainer);
   }
 
   const toast = document.createElement('div');
@@ -1354,7 +1484,7 @@ function showFloatingToast(message) {
     border: 1px solid var(--border, #262626);
     border-radius: 6px;
     padding: 12px 18px;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'ContextOS Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 12px;
     font-weight: 500;
     box-shadow: 0 10px 30px rgba(0,0,0,0.3);
@@ -1367,7 +1497,7 @@ function showFloatingToast(message) {
     pointer-events: auto;
   `;
   
-  const floatingUI = document.getElementById('contextos-floating-ui');
+  const floatingUI = uiEl('contextos-floating-ui');
   if (floatingUI && floatingUI.classList.contains('light')) {
     toast.style.background = '#ffffff';
     toast.style.color = '#171717';
@@ -1466,7 +1596,7 @@ function updateTokenTracking({ recount = true } = {}) {
   const limit = PLATFORM_LIMITS[platform] || 100000;
   const percent = Math.min(100, Math.max(0, (tokenCount / limit) * 100));
 
-  const fillCircle = document.getElementById('contextos-progress-ring-fill');
+  const fillCircle = uiEl('contextos-progress-ring-fill');
   if (fillCircle) {
     const circ = 2 * Math.PI * 23.5; // ~147.65
     const offset = circ - (percent / 100) * circ;
@@ -1484,7 +1614,7 @@ function updateTokenTracking({ recount = true } = {}) {
   }
 
   // Update rich tooltip
-  const tooltipEl = document.getElementById('contextos-token-tooltip');
+  const tooltipEl = uiEl('contextos-token-tooltip');
   if (tooltipEl) {
     let html = `<div style="font-weight: 600; margin-bottom: 2px;">Context: ${tokenCount.toLocaleString()} / ${limit.toLocaleString()} tokens (${percent.toFixed(1)}%)</div>`;
     
@@ -1503,7 +1633,7 @@ function updateTokenTracking({ recount = true } = {}) {
           resetText = `${hours}h ${minutes}m`;
         }
         
-        html += `<div style="font-weight: 500; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; color: var(--warning, #f59e0b);">Remaining Quota: ${remaining} (Reset in ${resetText})</div>`;
+        html += `<div style="font-weight: 500; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; color: var(--warning, #f59e0b);">Remaining Quota: ${escapeHtml(remaining)} (Reset in ${resetText})</div>`;
       }
       
       let cacheTimerText = '';
@@ -1522,12 +1652,12 @@ function updateTokenTracking({ recount = true } = {}) {
   }
 
   // Update Badges
-  const wrapper = document.getElementById('contextos-floating-toggle-wrapper');
+  const wrapper = uiEl('contextos-floating-toggle-wrapper');
   if (wrapper) {
     if (platform === 'claude') {
       // 1. Quota Badge
       if (claudeUsageMetrics) {
-        let badge = document.getElementById('contextos-claude-quota-badge');
+        let badge = uiEl('contextos-claude-quota-badge');
         if (!badge) {
           badge = document.createElement('div');
           badge.id = 'contextos-claude-quota-badge';
@@ -1545,7 +1675,7 @@ function updateTokenTracking({ recount = true } = {}) {
             z-index: 10000;
             box-shadow: 0 2px 6px rgba(0,0,0,0.15);
             transition: all 0.3s ease;
-            font-family: 'Inter', sans-serif;
+            font-family: 'ContextOS Inter', sans-serif;
           `;
           wrapper.appendChild(badge);
         }
@@ -1568,12 +1698,12 @@ function updateTokenTracking({ recount = true } = {}) {
           badge.style.borderColor = 'var(--border)';
         }
       } else {
-        const badge = document.getElementById('contextos-claude-quota-badge');
+        const badge = uiEl('contextos-claude-quota-badge');
         if (badge) badge.remove();
       }
 
       // 2. Cache Timer Badge
-      let cacheBadge = document.getElementById('contextos-claude-cache-badge');
+      let cacheBadge = uiEl('contextos-claude-cache-badge');
       let cacheTimerText = '';
       if (claudePromptCacheUntil && Date.now() < claudePromptCacheUntil) {
         const msLeft = claudePromptCacheUntil - Date.now();
@@ -1601,7 +1731,7 @@ function updateTokenTracking({ recount = true } = {}) {
             z-index: 10000;
             box-shadow: 0 2px 6px rgba(0,0,0,0.15);
             transition: all 0.3s ease;
-            font-family: 'Inter', sans-serif;
+            font-family: 'ContextOS Inter', sans-serif;
             line-height: 1;
             pointer-events: none;
           `;
@@ -1614,9 +1744,9 @@ function updateTokenTracking({ recount = true } = {}) {
       }
     } else {
       // Remove badges if not on Claude
-      const badge = document.getElementById('contextos-claude-quota-badge');
+      const badge = uiEl('contextos-claude-quota-badge');
       if (badge) badge.remove();
-      const cacheBadge = document.getElementById('contextos-claude-cache-badge');
+      const cacheBadge = uiEl('contextos-claude-cache-badge');
       if (cacheBadge) cacheBadge.remove();
     }
   }
@@ -1652,7 +1782,7 @@ function showArchiveSuggestion() {
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   `;
   
-  const floatingUI = document.getElementById('contextos-floating-ui');
+  const floatingUI = uiEl('contextos-floating-ui');
   if (floatingUI && floatingUI.classList.contains('light')) {
     card.style.background = '#ffffff';
     card.style.color = '#171717';
@@ -1697,7 +1827,7 @@ function showArchiveSuggestion() {
     </div>
   `;
 
-  document.body.appendChild(card);
+  getUIRoot().appendChild(card);
 
   setTimeout(() => {
     card.style.opacity = '1';
@@ -1719,7 +1849,7 @@ function showArchiveSuggestion() {
     card.style.transform = 'translateY(20px)';
     setTimeout(() => card.remove(), 350);
     
-    const menuEl = document.getElementById('contextos-floating-ui')?.querySelector('div');
+    const menuEl = uiEl('contextos-floating-ui')?.querySelector('div');
     if (menuEl) {
       menuEl.style.display = 'block';
       renderFloatingMenu(menuEl, 'extract');
@@ -1739,23 +1869,23 @@ function updateInputCounter() {
   const text = editor.value || editor.innerText || '';
   const tokenCount = estimateTokens(text);
 
-  let counter = document.getElementById('contextos-input-counter');
+  let counter = uiEl('contextos-input-counter');
   if (!counter) {
     counter = document.createElement('div');
     counter.id = 'contextos-input-counter';
     counter.style.cssText = `
-      position: absolute;
+      position: fixed;
       font-size: 10px;
       color: var(--text-muted, #737373);
       pointer-events: none;
       z-index: 10000;
-      font-family: 'Inter', sans-serif;
+      font-family: 'ContextOS Inter', sans-serif;
       transition: opacity 0.2s;
       opacity: 0.8;
       background: transparent;
       padding: 2px 6px;
     `;
-    document.body.appendChild(counter);
+    getUIRoot().appendChild(counter);
   }
 
   if (text.trim().length === 0) {
@@ -1772,12 +1902,12 @@ function updateInputCounter() {
 function positionInputCounter(counter, editor) {
   const rect = editor.getBoundingClientRect();
   const isDeepSeek = detectPlatform() === 'deepseek';
-  counter.style.top = `${window.scrollY + rect.bottom - (isDeepSeek ? 20 : 22)}px`;
-  counter.style.left = `${window.scrollX + rect.right - (isDeepSeek ? 80 : 90)}px`;
+  counter.style.top = `${rect.bottom - (isDeepSeek ? 20 : 22)}px`;
+  counter.style.left = `${rect.right - (isDeepSeek ? 80 : 90)}px`;
 }
 
 function removeInputCounter() {
-  const counter = document.getElementById('contextos-input-counter');
+  const counter = uiEl('contextos-input-counter');
   if (counter) counter.remove();
 }
 
@@ -1818,7 +1948,7 @@ function setupInputListener() {
 let counterRepositionFrame = null;
 function scheduleCounterReposition() {
   if (counterRepositionFrame) return;
-  const counter = document.getElementById('contextos-input-counter');
+  const counter = uiEl('contextos-input-counter');
   if (!counter || counter.style.display === 'none') return;
   counterRepositionFrame = requestAnimationFrame(() => {
     counterRepositionFrame = null;
@@ -1863,10 +1993,10 @@ function startMessageObserver() {
 let claudeUsageMetrics = null;
 
 function updateClaudeUsageUI() {
-  const menu = document.querySelector('#contextos-floating-ui div');
+  const menu = uiRoot?.querySelector('#contextos-floating-ui div');
   if (!menu) return;
 
-  let metricsPanel = document.getElementById('contextos-claude-metrics');
+  let metricsPanel = uiEl('contextos-claude-metrics');
   if (!metricsPanel) {
     metricsPanel = document.createElement('div');
     metricsPanel.id = 'contextos-claude-metrics';
@@ -1924,7 +2054,7 @@ function updateClaudeUsageUI() {
     </div>
     <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 500;">
       <span>Remaining Quota:</span>
-      <span>${remaining} left</span>
+      <span>${escapeHtml(remaining)} left</span>
     </div>
     <div style="width: 100%; height: 4px; background: var(--border); border-radius: 2px; margin-bottom: 8px; overflow: hidden;">
       <div style="width: ${remainingPercent}%; height: 100%; background: ${remainingPercent < 15 ? 'var(--danger)' : 'var(--text-main)'}; transition: width 0.3s ease;"></div>
@@ -1969,14 +2099,14 @@ function setupBridgeListener() {
     // Tick the countdown timers every second without re-scanning the chat;
     // the quota panel is only rebuilt while the menu is open.
     if (detectPlatform() === 'claude') {
-      const menu = document.querySelector('#contextos-floating-ui > div');
+      const menu = uiRoot?.querySelector('#contextos-floating-ui > div');
       if (menu && menu.style.display === 'block') updateClaudeUsageUI();
       updateTokenTracking({ recount: false });
     }
   }, 1000);
 
   // Ping bridge script that we are ready to receive cached data
-  window.postMessage({ type: 'CONTEXTOS_CONTENT_SCRIPT_READY' }, '*');
+  window.postMessage({ type: 'CONTEXTOS_CONTENT_SCRIPT_READY' }, window.location.origin);
 }
 
 function updateClaudeTokenTrackingFromApi(convoData) {

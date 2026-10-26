@@ -64,7 +64,13 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["icons/logo.png", "icons/logo-light.png"],
+      "resources": [
+        "icons/logo.png",
+        "icons/logo-light.png",
+        "fonts/inter-latin.woff2",
+        "fonts/playfair-latin.woff2",
+        "fonts/playfair-italic-latin.woff2"
+      ],
       "matches": [
         "https://claude.ai/*",
         "https://chatgpt.com/*",

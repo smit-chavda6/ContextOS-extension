@@ -11,7 +11,7 @@ const rootDir = __dirname;
 const destDir = join(rootDir, 'website', 'public');
 const destFile = join(destDir, 'contextos.zip');
 
-const INCLUDE = ['background', 'content', 'icons', 'popup', 'utils', 'manifest.json'];
+const INCLUDE = ['background', 'content', 'fonts', 'icons', 'popup', 'utils', 'manifest.json'];
 // Dev-only files that must not ship in the extension.
 const EXCLUDE = new Set(['popup/mock-extension.js', 'icons/generate_icons.html']);
 

@@ -36,7 +36,7 @@
       });
       const data = await res.json();
       cachedUsage = data;
-      window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data }, '*');
+      window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data }, window.location.origin);
     } catch (e) {}
   }
 
@@ -63,7 +63,7 @@
             const json = JSON.parse(raw);
             if (json?.type === 'message_limit' && json.message_limit) {
               cachedUsage = json.message_limit;
-              window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data: json.message_limit }, '*');
+              window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data: json.message_limit }, window.location.origin);
             }
           } catch (e) {}
         }
@@ -76,7 +76,7 @@
     if (event.source !== window) return;
     if (event.data && event.data.type === 'CONTEXTOS_CONTENT_SCRIPT_READY') {
       if (cachedUsage) {
-        window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data: cachedUsage }, '*');
+        window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data: cachedUsage }, window.location.origin);
       } else if (activeOrgId) {
         triggerUsageFetch(activeOrgId);
       } else {
@@ -88,7 +88,7 @@
       }
       
       if (cachedConversation) {
-        window.postMessage({ type: 'CONTEXTOS_CLAUDE_CONVERSATION', data: cachedConversation }, '*');
+        window.postMessage({ type: 'CONTEXTOS_CLAUDE_CONVERSATION', data: cachedConversation }, window.location.origin);
       }
     }
   });
@@ -123,22 +123,23 @@
           const cloned = response.clone();
           cloned.json().then(data => {
             cachedUsage = data;
-            window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data }, '*');
+            window.postMessage({ type: 'CONTEXTOS_CLAUDE_USAGE', data }, window.location.origin);
           }).catch(() => {});
         } catch (e) {}
       }
 
-      // 2. Intercept chat conversations list or active chat data
-      if (urlStr.includes('/api/organizations/') && urlStr.includes('/chat_conversations/')) {
-        if (!urlStr.includes('/completion') && !urlStr.includes('/retry_completion')) {
-          try {
-            const cloned = response.clone();
-            cloned.json().then(data => {
-              cachedConversation = data;
-              window.postMessage({ type: 'CONTEXTOS_CLAUDE_CONVERSATION', data }, '*');
-            }).catch(() => {});
-          } catch (e) {}
-        }
+      // 2. Intercept the open conversation's data. Only the conversation
+      // resource itself (not sub-paths like /title or /completion) and only
+      // for the chat in the URL: the app also prefetches other chats.
+      const convoMatch = urlStr.match(/\/api\/organizations\/[^/]+\/chat_conversations\/([0-9a-f-]{36})(?:\?|$)/i);
+      if (convoMatch && window.location.pathname.includes(convoMatch[1])) {
+        try {
+          const cloned = response.clone();
+          cloned.json().then(data => {
+            cachedConversation = data;
+            window.postMessage({ type: 'CONTEXTOS_CLAUDE_CONVERSATION', data }, window.location.origin);
+          }).catch(() => {});
+        } catch (e) {}
       }
     }
     
