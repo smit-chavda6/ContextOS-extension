@@ -49,6 +49,23 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('toggle reports expanded state', await evaluate(`${R}.querySelector('#contextos-floating-toggle-wrapper button').getAttribute('aria-expanded') === 'true'`));
     check('inject tab lists all capsules', await evaluate(`${MENU}.innerText.includes('Alpha Project') && ${MENU}.innerText.toUpperCase().includes('OUTDATED')`));
 
+    // Injecting from the menu shows progress on the clicked item
+    await evaluate(`(() => { const o = chrome.storage.local.get; window.__origGet = o; chrome.storage.local.get = (k, cb) => { const p = new Promise(r => setTimeout(() => o(k, r), 500)); if (cb) p.then(cb); return p; }; })()`);
+    await click(...(await center(`[...${MENU}.querySelectorAll('button')].find(b => b.innerText.includes('Alpha Project'))`)));
+    await sleep(200);
+    check('menu inject shows progress on the item', await evaluate(`(() => {
+      const item = [...${MENU}.querySelectorAll('button[data-capsule]')].find(b => b.getAttribute('aria-busy') === 'true');
+      const others = [...${MENU}.querySelectorAll('button[data-capsule]')].filter(b => b !== item);
+      return !!item && item.textContent.includes('Injecting') && others.every(b => b.disabled);
+    })()`));
+    await sleep(600);
+    check('menu inject shows success', await evaluate(`[...${MENU}.querySelectorAll('button[data-capsule]')].some(b => b.textContent.includes('Injected into the chat box'))`));
+    await sleep(1000);
+    check('menu closes after inject and the list is restored', await evaluate(`${MENU}.style.display === 'none' && [...${MENU}.querySelectorAll('button[data-capsule]')].every(b => !b.disabled)`));
+    await evaluate(`chrome.storage.local.get = window.__origGet`);
+    await click(...toggle);
+    await sleep(300);
+
     // Escape closes the menu
     await key('Escape');
     await sleep(200);

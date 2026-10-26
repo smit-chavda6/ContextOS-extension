@@ -801,10 +801,11 @@ async function viewContext(id) {
       <div id="inject-section-list" class="checkbox-list"></div>
       <div id="inject-estimate" class="inject-estimate"></div>
     </div>
-    <button id="btn-inject" class="btn-primary" data-id="${c.id}" style="margin-bottom: 24px;">
+    <button id="btn-inject" class="btn-primary" data-id="${c.id}">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       Inject Context
     </button>
+    <p id="inject-status" class="inject-status" role="status" aria-live="polite"></p>
     
     <div class="detail-block fade-in" style="animation-delay: 0.1s;">
       <div class="detail-label">Project Identity</div>
@@ -885,29 +886,45 @@ async function viewContext(id) {
       }
     }
     const formatted = formatCapsuleForInject(c, [...selected]);
+    const injectBtn = document.getElementById('btn-inject');
+    const status = document.getElementById('inject-status');
+    const idleLabel = injectBtn.innerHTML;
+    const setStatus = (text, kind = '') => {
+      status.textContent = text;
+      status.className = `inject-status ${kind}`.trim();
+    };
+    const fail = (message) => {
+      injectBtn.disabled = false;
+      injectBtn.classList.remove('is-busy', 'is-done');
+      injectBtn.innerHTML = idleLabel;
+      setStatus(message, 'is-error');
+    };
+
+    injectBtn.disabled = true;
+    injectBtn.classList.add('is-busy');
+    injectBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span> Injecting…';
+    setStatus('Connecting to the chat tab…');
+
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    
-    if (!tab || !tab.id) {
-      alert('Could not detect active tab.');
-      return;
-    }
+    if (!tab || !tab.id) return fail('Could not detect the active tab.');
 
     const canInject = await ensureContentScript(tab.id);
-    if (!canInject) {
-      alert('Cannot inject into this page. Navigate to a supported AI chat.');
-      return;
-    }
+    if (!canInject) return fail('Open a Claude, ChatGPT, Gemini or DeepSeek chat in this tab, then try again.');
 
+    const site = document.getElementById('platform-badge').textContent;
+    setStatus(`Adding context to ${site && site !== 'Unsupported' ? site : 'the chat'}…`);
     const result = await chrome.tabs.sendMessage(tab.id, {
       action: 'injectText',
       text: formatted
-    }).catch(err => ({ success: false, error: 'Communication failed: ' + err.message }));
+    }).catch(err => ({ success: false, error: 'Could not reach the page: ' + err.message }));
 
-    if (result.success) {
-      window.close();
-    } else {
-      alert('Inject failed: ' + result.error);
-    }
+    if (!result.success) return fail(result.error || 'Inject failed.');
+
+    injectBtn.classList.remove('is-busy');
+    injectBtn.classList.add('is-done');
+    injectBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Injected';
+    setStatus('Added to the chat box. Review it, then press send.', 'is-success');
+    setTimeout(() => window.close(), 1200);
   });
 }
 

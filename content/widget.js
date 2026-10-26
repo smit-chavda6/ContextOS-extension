@@ -527,6 +527,7 @@ function loadFloatingContexts(container) {
 
     capsules.sort((a,b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).forEach(c => {
       const btn = document.createElement('button');
+      btn.dataset.capsule = c.id;
       items.push({ el: btn, text: [c.projectName, c.summary, ...(c.techStack || [])].filter(Boolean).join(' ').toLowerCase() });
       const ageDays = Math.floor((Date.now() - (c.updatedAt || c.createdAt)) / (1000 * 60 * 60 * 24));
       const isStale = ageDays > 30;
@@ -580,12 +581,12 @@ function loadFloatingContexts(container) {
                     }
                   });
                 }
-                injectCapsuleFromWidget(c);
+                injectCapsuleFromWidget(c, btn);
               }
             );
           }
         } else {
-          injectCapsuleFromWidget(c);
+          injectCapsuleFromWidget(c, btn);
         }
       };
       container.appendChild(btn);
@@ -596,15 +597,56 @@ function loadFloatingContexts(container) {
   }
 }
 
-async function injectCapsuleFromWidget(capsule) {
-  const text = formatCapsuleForInject(capsule, await getInjectSections());
-  const result = injectText(text);
-  if (result && result.success) {
-    showFloatingToast('Context injected successfully');
-  } else {
-    showFloatingToast('Failed to inject context', 'error');
+// Shows progress on the clicked library item (and disables the others);
+// returns a function that restores the list.
+function setInjectItemState(item, state, name) {
+  if (!item) return () => {};
+  const list = [...item.parentElement.querySelectorAll('button')].filter(b => b !== item && b.dataset.capsule);
+  if (!item.dataset.idleHtml) item.dataset.idleHtml = item.innerHTML;
+  const spinner = '<span style="width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:contextos-spin 0.8s linear infinite;flex-shrink:0;"></span>';
+  const check = '<svg style="width:14px;height:14px;color:#10b981;flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
+  const row = (icon, text) => `<div style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-main);min-height:38px;">${icon}<span>${text}</span></div>`;
+
+  item.disabled = true;
+  item.setAttribute('aria-busy', String(state === 'busy'));
+  list.forEach(b => { b.disabled = true; b.style.opacity = '0.4'; });
+  item.innerHTML = state === 'busy'
+    ? row(spinner, `Injecting “${escapeHtml(name)}”…`)
+    : row(check, 'Injected into the chat box');
+
+  return () => {
+    item.disabled = false;
+    item.removeAttribute('aria-busy');
+    item.innerHTML = item.dataset.idleHtml;
+    delete item.dataset.idleHtml;
+    list.forEach(b => { b.disabled = false; b.style.opacity = ''; });
+  };
+}
+
+async function injectCapsuleFromWidget(capsule, item) {
+  const name = capsule.projectName || 'context';
+  const restore = setInjectItemState(item, 'busy', name);
+  let result;
+  try {
+    const text = formatCapsuleForInject(capsule, await getInjectSections());
+    // Let the busy state paint before the editor work
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    result = injectText(text);
+  } catch (err) {
+    result = { success: false, error: err.message };
   }
-  closeFloatingMenu();
+
+  if (result && result.success) {
+    setInjectItemState(item, 'done', name);
+    showFloatingToast('Context injected. Review it, then send.');
+    setTimeout(() => {
+      closeFloatingMenu();
+      restore();
+    }, 900);
+  } else {
+    restore();
+    showFloatingToast((result && result.error) || 'Failed to inject context', 'error');
+  }
 }
 
 function loadFloatingExtraction(container) {

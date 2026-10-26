@@ -82,11 +82,24 @@ await runBrowserTest(async (check, { evaluate, clickEl, navigate, screenshot }) 
   await screenshot('popup-view.png');
   check('section choice remembered', await evaluate(`window.__store.contextos_inject_sections.includes('openQuestions')`));
 
+  // Slow the page's reply so the in-progress state can be checked
+  await evaluate(`(() => { const o = chrome.tabs.sendMessage; chrome.tabs.sendMessage = async (id, m) => m.action === 'injectText' ? new Promise(r => setTimeout(() => r(o(id, m)), 600)) : o(id, m); })()`);
   await clickEl($('#btn-inject'));
-  await sleep(300);
+  await sleep(250);
+  check('inject shows progress', await evaluate(`${$('#btn-inject')}.classList.contains('is-busy') && ${$('#btn-inject')}.disabled && ${$('#btn-inject')}.textContent.includes('Injecting') && ${$('#inject-status')}.textContent.includes('Adding context to Claude')`));
+  await sleep(600);
+  check('inject shows success', await evaluate(`${$('#btn-inject')}.textContent.includes('Injected') && ${$('#inject-status')}.classList.contains('is-success')`));
   const injected = await evaluate(`window.__tabMessages.find(m => m.action === 'injectText')?.text || ''`);
   check('injected text uses selected sections', injected.includes('**Open questions:**') && injected.includes('Which DB?'));
+  await sleep(1300);
   check('popup closes after inject', await evaluate(`window.__closed === true`));
+
+  // A failed inject is shown inline and the button can be used again
+  await evaluate(`(() => { window.__closed = false; chrome.tabs.sendMessage = async () => ({ success: false, error: 'Could not find the chat input on this page' }); })()`);
+  await evaluate(`(() => { const b = ${$('#btn-inject')}; b.disabled = false; b.classList.remove('is-done'); })()`);
+  await clickEl($('#btn-inject'));
+  await sleep(300);
+  check('inject failure shown inline', await evaluate(`${$('#inject-status')}.classList.contains('is-error') && ${$('#inject-status')}.textContent.includes('Could not find the chat input') && !${$('#btn-inject')}.disabled && window.__closed === false`));
 
   // Stale capsule: confirm before inject
   await evaluate(`window.__tabMessages.length = 0; window.__closed = false;`);
