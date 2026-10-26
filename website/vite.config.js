@@ -8,4 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss()
   ],
+  // PrivacyPage imports ../PRIVACY.md from the repo root
+  server: {
+    fs: { allow: ['..'] }
+  },
 })

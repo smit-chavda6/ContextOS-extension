@@ -11,27 +11,38 @@ Additionally, it includes real-time token tracking capacity gauges, Claude promp
 
 ## Key Features
 
-* **Multi-Platform Scrapers:** Intelligently reads and structures DOM threads on ChatGPT, Claude, Google Gemini, and DeepSeek.
-* **Interactive Floating UI:** Inline circular gauge showing active token usage percentages and an expandable panel to inject or save contexts.
-* **Claude quota & cache tracking:** Exposes Claude message quota bars and prompt cache window timers in real-time.
-* **Secure credentials engine:** Directly configures custom API key providers (OpenAI, Anthropic, Gemini, DeepSeek, Ollama) inside the settings dashboard.
-* **Original Thread Navigation:** Saves original thread URL metadata to redirect you back to source chat sessions.
-* **Aesthetic Zero-Radius Design:** Features a flat, sharp-cornered, dark editorial layout styled to match premium code editors.
+* **Full-history extraction:** On Claude and ChatGPT, reads the conversation from the site's own data (complete history, correct roles, active branch only); falls back to reading the page, which is also how Gemini and DeepSeek are read.
+* **Long chats:** Conversations too long for one request are split into parts, extracted separately and merged.
+* **Library:** Rename, search (keyword + semantic with OpenAI/Azure embeddings), update a saved chat in place with version history, export/import the whole library as JSON.
+* **Inject what you need:** Choose which sections go into the injected context, with a live token estimate.
+* **Floating button:** Inject and extract from the chat page, approximate context-window gauge, Claude quota and prompt-cache indicators. Can be hidden per site or moved to the left.
+* **Bring your own provider:** OpenAI, Anthropic, Gemini, DeepSeek, Perplexity, OpenRouter, Azure OpenAI, Ollama or any OpenAI-compatible endpoint. Keys are stored in extension-only storage that chat pages can't reach, and token usage is shown after each extraction.
+
+See the **[Privacy Policy](PRIVACY.md)** for exactly what is stored and what is sent where.
 
 ---
 
 ## Repository Structure
 
 ```text
-├── content/               # DOM scrapers and inline floating UI logic
-├── background/            # Background service workers and storage relays
-├── popup/                 # Chrome extension popup dashboard UI
-├── utils/                 # Context parser utilities and LLM client engines
-├── icons/                 # Extension logo assets (16x16, 48x48, 128x128)
-├── website/               # Promotional landing page & benchmarks directory (React + Vite)
-├── manifest.json          # Chrome Extension Manifest v3 schema configuration
-├── pack-extension.js      # Automatic packaging script for Chrome zip distribution
-└── README.md              # Main documentation
+├── background/            # Service worker: provider calls, extraction, capsule storage, search
+├── content/               # Content scripts (loaded in manifest order)
+│   ├── extractors/        #   Per-platform DOM extractors
+│   ├── injected/          #   Claude page bridge (quota/conversation data)
+│   ├── extract.js         #   Conversation reading (site APIs + DOM fallback)
+│   ├── inject.js          #   Writing into each platform's chat input
+│   ├── widget.js          #   Floating widget (shadow DOM)
+│   ├── tokens.js          #   Token gauge, input counter, page observer
+│   ├── claude-usage.js    #   Claude quota / prompt-cache display
+│   └── content.js         #   Entry point
+├── popup/                 # Extension popup (extract, library, settings)
+├── utils/                 # Shared helpers (formatting, storage, extension-only key store)
+├── fonts/, icons/         # Bundled fonts (OFL) and logos
+├── tests/                 # Unit tests (Node) and browser tests (headless Chrome)
+├── website/               # Landing page, models guide and privacy page (React + Vite)
+├── manifest.json          # Chrome Extension Manifest V3
+├── pack-extension.js      # Builds website/public/contextos.zip
+└── PRIVACY.md             # Privacy policy (also served at /privacy on the website)
 ```
 
 ---
@@ -66,13 +77,26 @@ The website folder is a React + Vite application that features a scraper simulat
 
 ---
 
+## Development & Testing
+
+The extension has no build step: edit the files and reload it in `chrome://extensions`. Tests need Node 22+.
+
+```bash
+npm test               # unit tests (Node test runner, real extension scripts with stubbed chrome.* APIs)
+npm run test:browser   # widget and popup in headless Chrome (set CHROME_PATH if Chrome isn't found)
+```
+
+Both run in CI on every push and pull request (`.github/workflows/test.yml`).
+
+---
+
 ## Packaging for Distribution
 
 To bundle the extension source files into a clean `contextos.zip` archive for Chrome Web Store uploads:
 
 1. Run the packing utility at the root:
    ```bash
-   node pack-extension.js
+   npm run pack
    ```
    *(Or run `npm run build` in the `website` directory, which packs the extension and builds the production bundle in one step.)*
 

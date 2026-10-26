@@ -1655,7 +1655,7 @@ function App() {
                 </div>
                 <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Secure Credentials Engine</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Configure personal API tokens (OpenAI, Anthropic, Gemini, DeepSeek, Ollama, OpenRouter) inside the settings tab with instant fallback options. No credentials are sent to third parties.
+                  Configure personal API tokens (OpenAI, Anthropic, Gemini, DeepSeek, Ollama, OpenRouter) inside the settings tab with instant fallback options. Keys stay in your browser and are only sent to the provider you choose.
                 </p>
               </div>
 
@@ -1933,8 +1933,9 @@ function App() {
           </div>
 
           <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">
+            <a href="/privacy" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Privacy</a>
             <a href="chrome://extensions/" className="hover:text-[var(--text-main)] transition-colors transition-editorial">chrome://extensions</a>
-            <span>v0.2.0</span>
+            <span>v0.3.0</span>
             <span className="text-[var(--text-main)]">stable build</span>
           </div>
         </footer>
