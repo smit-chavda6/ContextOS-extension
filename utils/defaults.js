@@ -3,7 +3,7 @@
 const PROVIDER_DEFAULTS = {
   openai: { model: 'gpt-4o-mini' },
   anthropic: { model: 'claude-haiku-5-5' },
-  gemini: { model: 'gemini-flash-latest' },
+  gemini: { model: 'gemini-3.5-flash' },
   deepseek: { model: 'deepseek-chat' },
   ollama: { model: 'llama3', endpoint: 'http://localhost:11434/v1' },
   perplexity: { model: 'sonar' },

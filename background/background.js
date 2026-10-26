@@ -217,7 +217,8 @@ function normalizeAzureEndpoint(endpoint) {
   return root;
 }
 
-const REQUEST_TIMEOUT_MS = { call: 120000, verify: 30000, embed: 30000 };
+// Free tiers can take 20-30s even for the tiny verify request.
+const REQUEST_TIMEOUT_MS = { call: 120000, verify: 60000, embed: 30000 };
 
 // Reads the body as text before parsing so non-JSON error pages (HTML from
 // a proxy or gateway) still produce a useful message with the HTTP status,

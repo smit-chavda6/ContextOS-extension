@@ -65,7 +65,7 @@ test('HTTP errors keep status and body detail', async () => {
 
   bg.setFetch(async () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; });
   r = await bg.send({ action: 'verifyLLM', provider: 'openai', config: { apiKey: 'k' } });
-  assert.match(r.error, /timed out after 30s/);
+  assert.match(r.error, /timed out after 60s/);
 });
 
 test('provider requests: Gemini key in header, Azure URL normalization, no OpenRouter referer', async () => {
