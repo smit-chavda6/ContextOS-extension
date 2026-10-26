@@ -82,64 +82,9 @@ function extractClaude() {
     if (messages.length > 0) return messages;
   }
 
-  // ── Strategy 4: Walk the conversation container ──
-  // Find the main scrollable container (usually the largest scrollable div)
-  const scrollables = [];
-  document.querySelectorAll('div, main, section').forEach(el => {
-    if (el.scrollHeight > el.clientHeight + 50 && el.clientHeight > 200) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 300 && rect.height > 200) {
-        scrollables.push({
-          el,
-          area: rect.width * rect.height,
-          childCount: el.children.length
-        });
-      }
-    }
-  });
-  
-  // Sort by area (largest first) and pick the one with multiple children
-  scrollables.sort((a, b) => b.area - a.area);
-  
-  for (const scrollable of scrollables) {
-    if (scrollable.childCount < 2) continue;
-    
-    const container = scrollable.el;
-    const children = Array.from(container.children);
-    
-    // Filter children that look like message blocks (have substantial text)
-    const messageBlocks = children.filter(child => {
-      const text = child.innerText.trim();
-      return text && text.length > 10;
-    });
-    
-    if (messageBlocks.length >= 2) {
-      messageBlocks.forEach((block, i) => {
-        const text = block.innerText.trim();
-        const blockCls = (block.className || '').toLowerCase();
-        const blockHtml = block.innerHTML.toLowerCase();
-        
-        // Try to detect role from the block's content/class
-        let role;
-        if (blockCls.includes('human') || blockCls.includes('user')) {
-          role = 'user';
-        } else if (blockCls.includes('assistant') || blockCls.includes('claude') || blockCls.includes('ai')) {
-          role = 'assistant';
-        } else if (block.querySelector('[class*="user"], [class*="human"]')) {
-          role = 'user';
-        } else if (block.querySelector('[class*="assistant"], [class*="claude"], [class*="prose"], [class*="markdown"]')) {
-          role = 'assistant';
-        } else {
-          // Alternate: first message is user, then assistant, etc.
-          role = i % 2 === 0 ? 'user' : 'assistant';
-        }
-        
-        messages.push({ role, content: text });
-      });
-      
-      if (messages.length > 0) return messages;
-    }
-  }
+  // ── Strategy 4: Walk the main scrollable conversation container ──
+  messages = extractAlternatingConversationFallback(detectClaudeRole);
+  if (messages.length > 0) return messages;
 
   // ── Strategy 5: Ultimate fallback - grab all large visible text blocks ──
   const allBlocks = document.querySelectorAll(
@@ -183,4 +128,15 @@ function extractClaude() {
   }
 
   return messages;
+}
+
+// Role for a message block found by the structural fallback: class names
+// first, then descendants, then plain alternation.
+function detectClaudeRole(block, i) {
+  const cls = (typeof block.className === 'string' ? block.className : '').toLowerCase();
+  if (cls.includes('human') || cls.includes('user')) return 'user';
+  if (cls.includes('assistant') || cls.includes('claude') || cls.includes('ai')) return 'assistant';
+  if (block.querySelector('[class*="user"], [class*="human"]')) return 'user';
+  if (block.querySelector('[class*="assistant"], [class*="claude"], [class*="prose"], [class*="markdown"]')) return 'assistant';
+  return i % 2 === 0 ? 'user' : 'assistant';
 }

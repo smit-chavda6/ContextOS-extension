@@ -34,38 +34,9 @@ function extractDeepSeek() {
   }
 
   // ── Strategy 3: Walk the main scrollable conversation container and
-  // alternate its message-like children (same structural fallback used
-  // for Claude, since it doesn't depend on any specific class name) ──
-  const scrollables = [];
-  document.querySelectorAll('div, main, section').forEach(el => {
-    if (el.scrollHeight > el.clientHeight + 50 && el.clientHeight > 200) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 300 && rect.height > 200) {
-        scrollables.push({ el, area: rect.width * rect.height, childCount: el.children.length });
-      }
-    }
-  });
-  scrollables.sort((a, b) => b.area - a.area);
-
-  for (const scrollable of scrollables) {
-    if (scrollable.childCount < 2) continue;
-
-    const children = Array.from(scrollable.el.children);
-    const messageBlocks = children.filter(child => {
-      const text = child.innerText.trim();
-      return text && text.length > 10;
-    });
-
-    if (messageBlocks.length >= 2) {
-      messageBlocks.forEach((block, i) => {
-        messages.push({
-          role: i % 2 === 0 ? 'user' : 'assistant',
-          content: block.innerText.trim()
-        });
-      });
-      if (messages.length > 0) return messages;
-    }
-  }
+  // alternate its message-like children (no class names needed) ──
+  messages = extractAlternatingConversationFallback();
+  if (messages.length > 0) return messages;
 
   return messages;
 }

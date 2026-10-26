@@ -20,8 +20,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.contextos_theme) {
+  if (area !== 'local') return;
+  if (changes.contextos_theme) {
     setUITheme(changes.contextos_theme.newValue === 'light');
+  }
+  if (changes[WIDGET_SIDE_KEY] || changes[HIDDEN_PLATFORMS_KEY]) {
+    applyWidgetSettings({
+      side: changes[WIDGET_SIDE_KEY]?.newValue,
+      hiddenPlatforms: changes[HIDDEN_PLATFORMS_KEY] ? (changes[HIDDEN_PLATFORMS_KEY].newValue || []) : undefined
+    });
   }
 });
 

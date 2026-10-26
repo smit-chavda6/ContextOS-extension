@@ -16,6 +16,23 @@ const INJECT_SECTIONS = [
 const DEFAULT_INJECT_SECTIONS = INJECT_SECTIONS.filter(s => s.default).map(s => s.id);
 const INJECT_SECTIONS_KEY = 'contextos_inject_sections';
 
+// Chat identity for "same conversation" checks: query string and hash
+// don't change which chat a URL points to.
+function normalizeSourceUrl(url) {
+  try {
+    const u = new URL(url);
+    return (u.origin + u.pathname).replace(/\/$/, '');
+  } catch (_) {
+    return url || '';
+  }
+}
+
+function findCapsuleForUrl(capsules, url) {
+  const target = normalizeSourceUrl(url);
+  if (!target) return null;
+  return capsules.find(c => c.sourceUrl && normalizeSourceUrl(c.sourceUrl) === target) || null;
+}
+
 async function getInjectSections() {
   const { [INJECT_SECTIONS_KEY]: saved } = await chrome.storage.local.get(INJECT_SECTIONS_KEY);
   return Array.isArray(saved) ? saved : DEFAULT_INJECT_SECTIONS;

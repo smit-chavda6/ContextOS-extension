@@ -12,6 +12,31 @@ window.alert = function(message) {
   }
 };
 
+// Promise-based confirm dialog; resolves { ok, checked }.
+function showConfirm(message, { checkboxLabel = '', confirmLabel = 'Continue' } = {}) {
+  const overlay = document.getElementById('custom-confirm');
+  document.getElementById('custom-confirm-message').textContent = message;
+  document.getElementById('custom-confirm-check-row').classList.toggle('hidden', !checkboxLabel);
+  document.getElementById('custom-confirm-check-label').textContent = checkboxLabel;
+  const check = document.getElementById('custom-confirm-check');
+  check.checked = false;
+  const okBtn = document.getElementById('btn-custom-confirm-ok');
+  const cancelBtn = document.getElementById('btn-custom-confirm-cancel');
+  okBtn.textContent = confirmLabel;
+  overlay.classList.remove('hidden');
+  okBtn.focus();
+  return new Promise(resolve => {
+    const done = (ok) => {
+      overlay.classList.add('hidden');
+      okBtn.onclick = cancelBtn.onclick = overlay.onkeydown = null;
+      resolve({ ok, checked: check.checked });
+    };
+    okBtn.onclick = () => done(true);
+    cancelBtn.onclick = () => done(false);
+    overlay.onkeydown = (e) => { if (e.key === 'Escape') done(false); };
+  });
+}
+
 let currentExtraction = null;
 let lastMode = 'normal';
 
@@ -481,39 +506,54 @@ async function extractContext(mode = 'normal') {
       sourceUrl: chatResult.url || tab.url || ''
     };
 
-    showResult(extracted.data);
+    const existing = findCapsuleForUrl(await getAllCapsules(), currentExtraction.sourceUrl);
+    showResult(extracted.data, extracted.usage, existing);
 
   } catch (err) {
     showError(err.message || 'Something went wrong.');
   }
 }
 
-document.getElementById('btn-save').addEventListener('click', async () => {
+async function saveCurrentExtraction(replaceId) {
   if (!currentExtraction) return;
-  
   try {
-    await saveCapsule(currentExtraction);
+    await saveCapsule({ ...currentExtraction, replaceId });
     showState('saved');
-    document.getElementById('saved-summary').textContent = 
-      currentExtraction.data.projectName || 'Context saved';
+    document.getElementById('saved-summary').textContent =
+      (replaceId ? 'Updated: ' : '') + (currentExtraction.data.projectName || 'Context saved');
   } catch (err) {
     showError('Failed to save: ' + err.message);
   }
-});
+}
 
-function showResult(data) {
+document.getElementById('btn-save').addEventListener('click', () => saveCurrentExtraction(null));
+document.getElementById('btn-update-existing').addEventListener('click', (e) => saveCurrentExtraction(e.currentTarget.dataset.id));
+
+function showResult(data, usage, existing) {
   const preview = document.getElementById('result-preview');
   preview.innerHTML = `
     <div class="field">
       <span class="label">Project</span>
       <input type="text" id="edit-project-name" value="${escapeHtml(data.projectName || 'Unknown')}" title="Edit Project Name"
-             class="inline-edit-input" style="border-bottom-style:solid; color:white; text-align:right; font-size:13px; width:150px;">
+             class="inline-edit-input" style="border-bottom-style:solid; color:var(--text-main); text-align:right; font-size:13px; width:150px;">
     </div>
     <div class="field"><span class="label">Goals</span><span>${(data.goals || []).length} found</span></div>
     <div class="field"><span class="label">Tech stack</span><span>${escapeHtml((data.techStack || []).join(', ') || 'None')}</span></div>
     <div class="field"><span class="label">Decisions</span><span>${(data.decisions || []).length} found</span></div>
+    ${formatUsage(usage) ? `<div class="field"><span class="label">Tokens used</span><span>${escapeHtml(formatUsage(usage))}</span></div>` : ''}
     <div class="field summary"><span>${escapeHtml(data.summary || '')}</span></div>
   `;
+
+  // Same chat saved before: offer to update it (keeps version history)
+  const updateBtn = document.getElementById('btn-update-existing');
+  const saveBtn = document.getElementById('btn-save');
+  updateBtn.classList.toggle('hidden', !existing);
+  if (existing) {
+    updateBtn.dataset.id = existing.id;
+    updateBtn.textContent = `Update "${existing.projectName || 'saved context'}"`;
+  }
+  saveBtn.className = existing ? 'btn-secondary' : 'btn-primary';
+  document.getElementById('btn-save-label').textContent = existing ? 'Save as New' : 'Save to Library';
   
   document.getElementById('edit-project-name').addEventListener('input', (e) => {
     if (currentExtraction) {
@@ -536,7 +576,14 @@ function showState(name) {
   });
 }
 
+// The search box and import/export toolbar belong to the list view only
+function setLibraryChromeVisible(visible) {
+  document.querySelector('#tab-contexts .search-container').classList.toggle('hidden', !visible);
+  document.querySelector('#tab-contexts .library-toolbar').classList.toggle('hidden', !visible);
+}
+
 async function loadContextsList() {
+  setLibraryChromeVisible(true);
   const capsules = await getAllCapsules();
   const list = document.getElementById('contexts-list');
   const empty = document.getElementById('contexts-empty');
@@ -548,7 +595,7 @@ async function loadContextsList() {
   }
 
   empty.classList.add('hidden');
-  list.innerHTML = capsules.sort((a,b) => b.createdAt - a.createdAt).map((c, i) => `
+  list.innerHTML = capsules.sort((a,b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).map((c, i) => `
     <div class="capsule-item animated" style="animation-delay: ${i * 0.05}s" data-id="${escapeHtml(c.id)}">
       <div class="capsule-item-top">
         <span class="capsule-name">${escapeHtml(c.projectName || 'Unnamed')}</span>
@@ -612,8 +659,9 @@ async function viewContext(id) {
   const capsules = await getAllCapsules();
   const c = capsules.find(x => x.id === id);
   if (!c) return;
+  setLibraryChromeVisible(false);
 
-  const ageDays = Math.floor((Date.now() - c.createdAt) / (1000 * 60 * 60 * 24));
+  const ageDays = Math.floor((Date.now() - (c.updatedAt || c.createdAt)) / (1000 * 60 * 60 * 24));
   const stalenessWarning = ageDays > 30 ? 
     `<div class="warning-banner fade-in">
        <svg class="warning-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -648,6 +696,12 @@ async function viewContext(id) {
       </button>
     </div>
     ${stalenessWarning}
+    ${c.history?.length ? `<p class="hint" style="margin: 0 0 12px;">Updated ${new Date(c.updatedAt).toLocaleDateString()} · ${c.history.length} previous version${c.history.length === 1 ? '' : 's'} kept (included in JSON export)</p>` : ''}
+    <div class="inject-sections">
+      <div class="detail-label">Include when injecting</div>
+      <div id="inject-section-list" class="checkbox-list"></div>
+      <div id="inject-estimate" class="inject-estimate"></div>
+    </div>
     <button id="btn-inject" class="btn-primary" data-id="${c.id}" style="margin-bottom: 24px;">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
       Inject Context
@@ -709,8 +763,31 @@ async function viewContext(id) {
     }
   });
 
+  // Section picker (remembered across capsules) with a live token estimate
+  const selected = new Set(await getInjectSections());
+  const sectionList = document.getElementById('inject-section-list');
+  const updateEstimate = () => {
+    const tokens = estimateTokens(formatCapsuleForInject(c, [...selected]));
+    document.getElementById('inject-estimate').textContent = `≈ ${tokens.toLocaleString()} tokens`;
+  };
+  INJECT_SECTIONS.forEach(section => {
+    const row = document.createElement('label');
+    row.className = 'checkbox-row';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = selected.has(section.id);
+    box.addEventListener('change', () => {
+      if (box.checked) selected.add(section.id); else selected.delete(section.id);
+      chrome.storage.local.set({ [INJECT_SECTIONS_KEY]: [...selected] });
+      updateEstimate();
+    });
+    row.append(box, document.createTextNode(section.label));
+    sectionList.appendChild(row);
+  });
+  updateEstimate();
+
   document.getElementById('btn-export').addEventListener('click', () => {
-    const md = formatCapsuleForInject(c);
+    const md = formatCapsuleForInject(c, INJECT_SECTIONS.map(s => s.id));
     const blob = new Blob([md], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
     chrome.downloads.download({ url, filename: `${(c.projectName || 'context').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.md` });
@@ -724,7 +801,19 @@ async function viewContext(id) {
   });
 
   document.getElementById('btn-inject').addEventListener('click', async () => {
-    const formatted = formatCapsuleForInject(c);
+    // Same stale-context warning as the floating widget (shared opt-out list)
+    if (ageDays > 30) {
+      const { skipped_stale_capsules: skippedList = [] } = await chrome.storage.local.get('skipped_stale_capsules');
+      if (!skippedList.includes(c.id)) {
+        const { ok, checked } = await showConfirm(
+          'This context is over 30 days old and might contain outdated decisions. Inject anyway?',
+          { checkboxLabel: "Don't warn again for this context", confirmLabel: 'Inject anyway' }
+        );
+        if (!ok) return;
+        if (checked) await chrome.storage.local.set({ skipped_stale_capsules: [...skippedList, c.id] });
+      }
+    }
+    const formatted = formatCapsuleForInject(c, [...selected]);
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     
     if (!tab || !tab.id) {
@@ -750,3 +839,54 @@ async function viewContext(id) {
     }
   });
 }
+
+// ── Library export / import ──
+document.getElementById('btn-export-library').addEventListener('click', async () => {
+  const capsules = await getAllCapsules();
+  const library = { format: 'contextos-library', version: 1, exportedAt: new Date().toISOString(), capsules };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' }));
+  chrome.downloads.download({ url, filename: `contextos-library-${new Date().toISOString().slice(0, 10)}.json` });
+});
+
+document.getElementById('btn-import-library').addEventListener('click', () => {
+  document.getElementById('import-library-file').click();
+});
+
+document.getElementById('import-library-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const library = JSON.parse(await file.text());
+    const { imported, skipped } = await sendBackgroundMessage({ action: 'importCapsules', library }, 'Import failed');
+    alert(`Imported ${imported} context${imported === 1 ? '' : 's'}` + (skipped ? ` (${skipped} skipped as duplicates or invalid).` : '.'));
+    loadContextsList();
+  } catch (err) {
+    alert('Import failed: ' + (err instanceof SyntaxError ? 'the file is not valid JSON.' : err.message));
+  }
+});
+
+// ── Floating button settings ──
+const WIDGET_PLATFORMS = [['claude', 'Claude'], ['chatgpt', 'ChatGPT'], ['gemini', 'Gemini'], ['deepseek', 'DeepSeek']];
+
+chrome.storage.local.get(['contextos_hidden_platforms', 'contextos_widget_side'], (res) => {
+  const hidden = new Set(res.contextos_hidden_platforms || []);
+  const listEl = document.getElementById('widget-platforms');
+  WIDGET_PLATFORMS.forEach(([id, label]) => {
+    const row = document.createElement('label');
+    row.className = 'checkbox-row';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !hidden.has(id);
+    box.addEventListener('change', () => {
+      if (box.checked) hidden.delete(id); else hidden.add(id);
+      chrome.storage.local.set({ contextos_hidden_platforms: [...hidden] });
+    });
+    row.append(box, document.createTextNode(label));
+    listEl.appendChild(row);
+  });
+
+  const sideSelect = document.getElementById('widget-side');
+  sideSelect.value = res.contextos_widget_side === 'left' ? 'left' : 'right';
+  sideSelect.addEventListener('change', () => chrome.storage.local.set({ contextos_widget_side: sideSelect.value }));
+});

@@ -514,3 +514,14 @@ body.light .select-input:focus {
   transition: border-color 0.2s;
 }
 .inline-edit-input:focus { border-bottom-color: #6366f1; }
+
+/* Library import/export, inject section picker, widget settings */
+.library-toolbar { display: flex; gap: 6px; margin-bottom: 16px; }
+.library-toolbar .btn-secondary { flex: 1; padding: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.checkbox-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.checkbox-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); cursor: pointer; }
+.checkbox-row input { accent-color: var(--text-main); margin: 0; }
+.inject-sections { border: 1px solid var(--border); padding: 12px; margin-bottom: 12px; }
+.inject-sections .detail-label { margin-bottom: 8px; }
+.inject-estimate { font-size: 10px; color: var(--text-muted); margin-top: 8px; }
+.widget-settings { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }

@@ -3,7 +3,7 @@
 
 function safeSendMessage(message, callback) {
   if (!chrome.runtime || !chrome.runtime.id) {
-    alert("Extension reloaded. Please refresh the page to continue using ContextOS.");
+    showFloatingToast('Extension reloaded. Refresh the page to keep using ContextOS.', 'error');
     return;
   }
   try {
@@ -15,8 +15,56 @@ function safeSendMessage(message, callback) {
       if (callback) callback(response);
     });
   } catch (err) {
-    alert("Extension reloaded. Please refresh the page to continue using ContextOS.");
+    showFloatingToast('Extension reloaded. Refresh the page to keep using ContextOS.', 'error');
   }
+}
+
+// ── Widget placement / visibility settings (set from the popup or the menu) ──
+const WIDGET_SIDE_KEY = 'contextos_widget_side';
+const HIDDEN_PLATFORMS_KEY = 'contextos_hidden_platforms';
+let widgetSide = 'right';
+
+function applyWidgetSettings({ side, hiddenPlatforms }) {
+  const host = document.getElementById('contextos-root');
+  if (hiddenPlatforms !== undefined && host) {
+    host.style.display = (hiddenPlatforms || []).includes(detectPlatform()) ? 'none' : '';
+  }
+  if (side !== undefined) {
+    widgetSide = side === 'left' ? 'left' : 'right';
+    const near = widgetSide;
+    const far = widgetSide === 'left' ? 'right' : 'left';
+    ['contextos-floating-ui', 'contextos-toast-container', 'contextos-archive-suggestion'].forEach(id => {
+      const el = uiEl(id);
+      if (!el) return;
+      el.style[near] = '24px';
+      el.style[far] = 'auto';
+    });
+    const container = uiEl('contextos-floating-ui');
+    if (container) container.style.alignItems = widgetSide === 'left' ? 'flex-start' : 'flex-end';
+  }
+}
+
+function getFloatingMenu() {
+  return uiRoot?.querySelector('#contextos-floating-ui > div') || null;
+}
+
+function closeFloatingMenu({ returnFocus = false } = {}) {
+  const menu = getFloatingMenu();
+  const toggle = uiEl('contextos-floating-toggle');
+  if (menu) menu.style.display = 'none';
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', 'false');
+    if (returnFocus) toggle.focus();
+  }
+}
+
+function openFloatingMenu(tab = 'inject') {
+  const menu = getFloatingMenu();
+  const toggle = uiEl('contextos-floating-toggle');
+  if (!menu) return;
+  menu.style.display = 'block';
+  if (toggle) toggle.setAttribute('aria-expanded', 'true');
+  renderFloatingMenu(menu, tab);
 }
 
 // The widget lives in a shadow root so host-page CSS can't restyle it, its
@@ -137,6 +185,10 @@ function injectFloatingUI() {
   logoImg.alt = "ContextOS";
   
   const toggleBtn = document.createElement('button');
+  toggleBtn.id = 'contextos-floating-toggle';
+  toggleBtn.setAttribute('aria-label', 'ContextOS');
+  toggleBtn.setAttribute('aria-haspopup', 'dialog');
+  toggleBtn.setAttribute('aria-expanded', 'false');
   toggleBtn.style.cssText = `
     display: flex;
     align-items: center;
@@ -174,6 +226,8 @@ function injectFloatingUI() {
   };
   
   const menu = document.createElement('div');
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', 'ContextOS');
   menu.style.cssText = `
     display: none;
     background: var(--bg);
@@ -189,10 +243,9 @@ function injectFloatingUI() {
   
   toggleBtn.onclick = () => {
     if (menu.style.display === 'none') {
-      menu.style.display = 'block';
-      renderFloatingMenu(menu, 'inject');
+      openFloatingMenu('inject');
     } else {
-      menu.style.display = 'none';
+      closeFloatingMenu();
     }
   };
 
@@ -200,7 +253,13 @@ function injectFloatingUI() {
     if (menu.style.display !== 'block') return;
     const path = event.composedPath();
     if (!path.includes(menu) && !path.includes(toggleBtn)) {
-      menu.style.display = 'none';
+      closeFloatingMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.style.display === 'block') {
+      closeFloatingMenu({ returnFocus: true });
     }
   });
 
@@ -295,8 +354,9 @@ function injectFloatingUI() {
   root.appendChild(container);
 
   // After mounting, so the logo/container lookups in setUITheme resolve
-  chrome.storage.local.get(['contextos_theme'], (result) => {
+  chrome.storage.local.get(['contextos_theme', WIDGET_SIDE_KEY, HIDDEN_PLATFORMS_KEY], (result) => {
     setUITheme(result.contextos_theme === 'light');
+    applyWidgetSettings({ side: result[WIDGET_SIDE_KEY], hiddenPlatforms: result[HIDDEN_PLATFORMS_KEY] || [] });
   });
 
   // Initialize features
@@ -311,6 +371,7 @@ function injectFloatingUI() {
 function renderFloatingMenu(menu, activeTab) {
   // Build tab bar
   const tabBar = document.createElement('div');
+  tabBar.setAttribute('role', 'tablist');
   tabBar.style.cssText = `
     display: flex;
     border-bottom: 1px solid var(--border);
@@ -329,6 +390,8 @@ function renderFloatingMenu(menu, activeTab) {
     const tabBtn = document.createElement('button');
     tabBtn.innerHTML = tab.icon + tab.label;
     const isActive = tab.id === activeTab;
+    tabBtn.setAttribute('role', 'tab');
+    tabBtn.setAttribute('aria-selected', String(isActive));
     tabBtn.style.cssText = `
       flex: 1;
       display: flex !important;
@@ -368,6 +431,22 @@ function renderFloatingMenu(menu, activeTab) {
   } else {
     loadFloatingExtraction(content);
   }
+
+  const footer = document.createElement('div');
+  footer.style.cssText = 'display:flex; justify-content:flex-end; padding:0 20px 12px;';
+  const hideBtn = document.createElement('button');
+  hideBtn.textContent = 'Hide on this site';
+  hideBtn.style.cssText = 'background:transparent; border:none; color:var(--text-muted); font-family:inherit; font-size:10px; cursor:pointer; text-decoration:underline; padding:0;';
+  hideBtn.onclick = () => {
+    const platform = detectPlatform();
+    chrome.storage.local.get([HIDDEN_PLATFORMS_KEY], (r) => {
+      const list = r[HIDDEN_PLATFORMS_KEY] || [];
+      if (!list.includes(platform)) list.push(platform);
+      chrome.storage.local.set({ [HIDDEN_PLATFORMS_KEY]: list });
+    });
+  };
+  footer.appendChild(hideBtn);
+  menu.appendChild(footer);
   
   if (detectPlatform() === 'claude') {
     updateClaudeUsageUI();
@@ -397,10 +476,24 @@ function loadFloatingContexts(container) {
         return;
       }
       
-      container.innerHTML = '<div style="color:var(--text-muted); font-size:10px; margin-bottom:16px; font-weight:500; text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); padding-bottom:8px;">Select Context to Inject</div>';
-    capsules.sort((a,b) => b.createdAt - a.createdAt).slice(0,5).forEach(c => {
+      container.innerHTML = '<div style="color:var(--text-muted); font-size:10px; margin-bottom:12px; font-weight:500; text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); padding-bottom:8px;">Select Context to Inject</div>';
+
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.placeholder = 'Search contexts...';
+      search.setAttribute('aria-label', 'Search contexts');
+      search.style.cssText = 'width:100%; margin-bottom:12px; padding:8px 10px; background:transparent; color:var(--text-main); border:1px solid var(--border); font-family:inherit; font-size:12px; outline:none;';
+      container.appendChild(search);
+      const items = [];
+      search.oninput = () => {
+        const q = search.value.trim().toLowerCase();
+        items.forEach(({ el, text }) => { el.style.display = !q || text.includes(q) ? 'block' : 'none'; });
+      };
+
+    capsules.sort((a,b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).forEach(c => {
       const btn = document.createElement('button');
-      const ageDays = Math.floor((Date.now() - c.createdAt) / (1000 * 60 * 60 * 24));
+      items.push({ el: btn, text: [c.projectName, c.summary, ...(c.techStack || [])].filter(Boolean).join(' ').toLowerCase() });
+      const ageDays = Math.floor((Date.now() - (c.updatedAt || c.createdAt)) / (1000 * 60 * 60 * 24));
       const isStale = ageDays > 30;
       const isSkippedForThisCapsule = skippedStaleCapsules.includes(c.id);
       
@@ -436,7 +529,7 @@ function loadFloatingContexts(container) {
       btn.onmouseout = () => { btn.style.background = 'transparent'; };
       
       btn.onclick = () => {
-        const menuEl = uiEl('contextos-floating-ui')?.querySelector('div');
+        const menuEl = getFloatingMenu();
         if (isStale && !isSkippedForThisCapsule) {
           if (menuEl) {
             showFloatingConfirm(
@@ -452,26 +545,12 @@ function loadFloatingContexts(container) {
                     }
                   });
                 }
-                const text = formatCapsuleForInject(c);
-                const injectRes = injectText(text);
-                if (injectRes && injectRes.success) {
-                  showFloatingToast('Context injected successfully');
-                } else {
-                  showFloatingToast('Failed to inject context');
-                }
-                menuEl.style.display = 'none';
+                injectCapsuleFromWidget(c);
               }
             );
           }
         } else {
-          const text = formatCapsuleForInject(c);
-          const injectRes = injectText(text);
-          if (injectRes && injectRes.success) {
-            showFloatingToast('Context injected successfully');
-          } else {
-            showFloatingToast('Failed to inject context');
-          }
-          if (menuEl) menuEl.style.display = 'none';
+          injectCapsuleFromWidget(c);
         }
       };
       container.appendChild(btn);
@@ -480,6 +559,17 @@ function loadFloatingContexts(container) {
   } catch (err) {
     container.innerHTML = '<div style="color:var(--text-muted); font-size:11px; text-align:center; text-transform:uppercase; letter-spacing:1px;">Error loading contexts.</div>';
   }
+}
+
+async function injectCapsuleFromWidget(capsule) {
+  const text = formatCapsuleForInject(capsule, await getInjectSections());
+  const result = injectText(text);
+  if (result && result.success) {
+    showFloatingToast('Context injected successfully');
+  } else {
+    showFloatingToast('Failed to inject context', 'error');
+  }
+  closeFloatingMenu();
 }
 
 function loadFloatingExtraction(container) {
@@ -609,7 +699,7 @@ async function runFloatingExtraction(container, mode) {
     if (!name || name === 'null' || name === 'Unknown') {
       response.data.projectName = chatResult.chatTitle || 'Unnamed Archive';
     }
-    showFloatingExtractionResult(container, response.data, detectPlatform(), mode);
+    showFloatingExtractionResult(container, response.data, detectPlatform(), mode, response.usage);
   });
 }
 
@@ -678,7 +768,7 @@ function showFloatingExtractionError(container, message, mode) {
   container.appendChild(btnBack);
 }
 
-function showFloatingExtractionResult(container, data, platform, mode) {
+function showFloatingExtractionResult(container, data, platform, mode, usage) {
   container.innerHTML = '';
 
   // Result header
@@ -687,13 +777,26 @@ function showFloatingExtractionResult(container, data, platform, mode) {
   header.textContent = 'Extraction Complete';
   container.appendChild(header);
 
+  // Editable project name
+  const nameRow = document.createElement('label');
+  nameRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--border);';
+  nameRow.innerHTML = '<span style="color:var(--text-muted); font-size:10px; text-transform:uppercase; letter-spacing:0.5px; font-weight:500;">Project</span>';
+  const nameInput = document.createElement('input');
+  nameInput.id = 'contextos-result-name';
+  nameInput.value = data.projectName || '';
+  nameInput.style.cssText = 'flex:1; min-width:0; background:transparent; border:none; border-bottom:1px dashed var(--border); color:var(--text-main); font-family:inherit; font-size:11px; text-align:right; outline:none; padding:2px 0;';
+  nameInput.oninput = () => { data.projectName = nameInput.value; };
+  nameRow.appendChild(nameInput);
+  container.appendChild(nameRow);
+
   // Result preview fields
   const fields = [
-    { label: 'Project', value: escapeHtml(data.projectName || 'Unknown') },
     { label: 'Tech Stack', value: escapeHtml((data.techStack || []).join(', ') || 'None detected') },
     { label: 'Goals', value: `${(data.goals || []).length} found` },
     { label: 'Decisions', value: `${(data.decisions || []).length} found` }
   ];
+  const usageText = formatUsage(usage);
+  if (usageText) fields.push({ label: 'Tokens used', value: escapeHtml(usageText) });
 
   fields.forEach(f => {
     const row = document.createElement('div');
@@ -750,13 +853,18 @@ function showFloatingExtractionResult(container, data, platform, mode) {
   `;
   btnSave.onmouseover = () => { btnSave.style.opacity = '0.9'; };
   btnSave.onmouseout = () => { btnSave.style.opacity = '1'; };
-  btnSave.onclick = () => {
-    btnSave.disabled = true;
-    btnSave.style.opacity = '0.5';
-    btnSave.innerHTML = 'Saving...';
+  btnSave.onclick = () => saveWith(btnSave, null);
+
+  // replaceId: update that capsule in place (keeping its history) instead
+  // of adding a new one
+  const saveWith = (button, replaceId) => {
+    const label = button.innerHTML;
+    button.disabled = true;
+    button.style.opacity = '0.5';
+    button.innerHTML = 'Saving...';
     safeSendMessage({
       action: 'saveCapsule',
-      capsule: { platform: platform, sourceUrl: window.location.href, data: data }
+      capsule: { platform: platform, sourceUrl: window.location.href, data: data, replaceId }
     }, (response) => {
       if (response && response.success) {
         showFloatingToast('Context saved to library');
@@ -996,15 +1104,13 @@ function showFloatingExtractionResult(container, data, platform, mode) {
 
         const btnDismiss = container.querySelector('#success-close');
         if (btnDismiss) {
-          btnDismiss.onclick = () => {
-            container.parentElement.style.display = 'none';
-          };
+          btnDismiss.onclick = () => closeFloatingMenu();
         }
       } else {
-        btnSave.disabled = false;
-        btnSave.style.opacity = '1';
-        btnSave.innerHTML = 'Save Failed — Retry';
-        showFloatingToast('Failed to save context');
+        button.disabled = false;
+        button.style.opacity = '1';
+        button.innerHTML = label;
+        showFloatingToast('Failed to save context: ' + (response?.error || 'unknown error'), 'error');
       }
     });
   };
@@ -1039,6 +1145,21 @@ function showFloatingExtractionResult(container, data, platform, mode) {
 
   container.appendChild(btnSave);
   container.appendChild(btnReextract);
+
+  // Same chat saved before: offer to update that capsule instead
+  chrome.storage.local.get(['contextos_capsules'], (r) => {
+    const existing = findCapsuleForUrl(r.contextos_capsules || [], window.location.href);
+    if (!existing || !btnSave.isConnected) return;
+    const btnUpdate = btnSave.cloneNode(false);
+    btnUpdate.style.cssText = btnSave.style.cssText;
+    btnUpdate.textContent = `Update "${existing.projectName || 'saved context'}"`;
+    btnUpdate.onclick = () => saveWith(btnUpdate, existing.id);
+    btnSave.innerHTML = 'Save as New';
+    btnSave.style.background = 'transparent';
+    btnSave.style.color = 'var(--text-main)';
+    btnSave.style.border = '1px solid var(--border)';
+    container.insertBefore(btnUpdate, btnSave);
+  });
 }
 
 function showFloatingConfirm(menu, message, onConfirm, onCancel) {
@@ -1147,15 +1268,17 @@ function showFloatingConfirm(menu, message, onConfirm, onCancel) {
   menu.appendChild(overlay);
 }
 
-function showFloatingToast(message) {
+function showFloatingToast(message, type = 'success') {
   let toastContainer = uiEl('contextos-toast-container');
   if (!toastContainer) {
     toastContainer = document.createElement('div');
     toastContainer.id = 'contextos-toast-container';
+    toastContainer.setAttribute('role', 'status');
+    toastContainer.setAttribute('aria-live', 'polite');
     toastContainer.style.cssText = `
       position: fixed;
       bottom: 84px;
-      right: 24px;
+      ${widgetSide}: 24px;
       z-index: 9999999;
       display: flex;
       flex-direction: column;
@@ -1169,7 +1292,7 @@ function showFloatingToast(message) {
   toast.style.cssText = `
     background: var(--bg-card, #0a0a0a);
     color: var(--text-main, #f5f5f5);
-    border: 1px solid var(--border, #262626);
+    border: 1px solid ${type === 'error' ? 'var(--danger, #ef4444)' : 'var(--border, #262626)'};
     border-radius: 6px;
     padding: 12px 18px;
     font-family: 'ContextOS Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -1179,23 +1302,19 @@ function showFloatingToast(message) {
     display: flex;
     align-items: center;
     gap: 10px;
+    max-width: 320px;
     transform: translateY(20px);
     opacity: 0;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     pointer-events: auto;
   `;
-  
-  const floatingUI = uiEl('contextos-floating-ui');
-  if (floatingUI && floatingUI.classList.contains('light')) {
-    toast.style.background = '#ffffff';
-    toast.style.color = '#171717';
-    toast.style.borderColor = '#e5e5e5';
-  }
 
-  toast.innerHTML = `
-    <svg style="width: 14px; height: 14px; color: #10b981; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-    <span>${message}</span>
-  `;
+  toast.innerHTML = type === 'error'
+    ? `<svg style="width: 14px; height: 14px; color: var(--danger, #ef4444); flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
+    : `<svg style="width: 14px; height: 14px; color: #10b981; flex-shrink: 0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`;
+  const text = document.createElement('span');
+  text.textContent = message;
+  toast.appendChild(text);
 
   toastContainer.appendChild(toast);
 

@@ -12,7 +12,7 @@
     </div>
     <div style="display: flex; gap: 8px; align-items: center;">
       <span id="platform-badge" class="badge"></span>
-      <button id="theme-toggle" class="btn-secondary" style="padding: 4px; width: 24px; height: 24px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; border-radius: 2px;" title="Toggle Theme">
+      <button id="theme-toggle" class="btn-secondary" aria-label="Toggle theme" style="padding: 4px; width: 24px; height: 24px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; border-radius: 2px;" title="Toggle Theme">
         <svg id="theme-icon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
       </button>
     </div>
@@ -47,9 +47,10 @@
 
       <div id="state-result" class="state hidden animated">
         <div id="result-preview" class="result-box"></div>
+        <button id="btn-update-existing" class="btn-primary hidden"></button>
         <button id="btn-save" class="btn-primary">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          Save to Library
+          <span id="btn-save-label">Save to Library</span>
         </button>
         <button id="btn-retry" class="btn-secondary">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
@@ -78,6 +79,11 @@
       <div class="search-container">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" id="search-contexts" class="input-search" placeholder="Search archive...">
+      </div>
+      <div class="library-toolbar">
+        <button id="btn-export-library" class="btn-secondary">Export all</button>
+        <button id="btn-import-library" class="btn-secondary">Import</button>
+        <input type="file" id="import-library-file" accept="application/json,.json" class="hidden">
       </div>
       <div id="contexts-list"></div>
       <p id="contexts-empty" class="hint hidden">No contexts found.</p>
@@ -162,6 +168,20 @@
           Settings saved successfully!
         </p>
       </div>
+
+      <div class="settings-form widget-settings">
+        <div class="form-group">
+          <label>Floating button</label>
+          <div id="widget-platforms" class="checkbox-list"></div>
+        </div>
+        <div class="form-group">
+          <label for="widget-side">Position</label>
+          <select id="widget-side" class="select-input">
+            <option value="right">Bottom right</option>
+            <option value="left">Bottom left</option>
+          </select>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -179,6 +199,20 @@
       </div>
       <div class="modal-footer">
         <button id="btn-custom-alert-ok" class="btn-primary" style="padding: 8px 18px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation dialog -->
+  <div id="custom-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="custom-confirm-message">
+    <div class="modal-card animated">
+      <div class="modal-body">
+        <p id="custom-confirm-message" style="margin: 0 0 12px;"></p>
+        <label id="custom-confirm-check-row" class="checkbox-row"><input type="checkbox" id="custom-confirm-check"> <span id="custom-confirm-check-label"></span></label>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-custom-confirm-cancel" class="btn-secondary" style="padding: 8px 18px; font-size: 10px; width: auto;">Cancel</button>
+        <button id="btn-custom-confirm-ok" class="btn-primary" style="padding: 8px 18px; font-size: 10px; width: auto;">Continue</button>
       </div>
     </div>
   </div>

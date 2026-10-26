@@ -59,7 +59,7 @@ function updateTokenTracking({ recount = true } = {}) {
   // Update rich tooltip
   const tooltipEl = uiEl('contextos-token-tooltip');
   if (tooltipEl) {
-    let html = `<div style="font-weight: 600; margin-bottom: 2px;">Context: ${tokenCount.toLocaleString()} / ${limit.toLocaleString()} tokens (${percent.toFixed(1)}%)</div>`;
+    let html = `<div style="font-weight: 600; margin-bottom: 2px;">Context: ~${tokenCount.toLocaleString()} / ${limit.toLocaleString()} tokens (${percent.toFixed(1)}%, estimated)</div>`;
     
     if (platform === 'claude') {
       if (claudeUsageMetrics) {
@@ -88,7 +88,7 @@ function updateTokenTracking({ recount = true } = {}) {
         cacheTimerText = `${min}:${sec.toString().padStart(2, '0')}`;
       }
       
-      html += `<div style="font-weight: 500; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; color: ${cacheTimerText ? '#10b981' : 'var(--text-muted)'};">Prompt Cache: ${cacheTimerText ? `Active (Expires in ${cacheTimerText})` : 'Inactive'}</div>`;
+      html += `<div style="font-weight: 500; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; color: ${cacheTimerText ? '#10b981' : 'var(--text-muted)'};">Prompt Cache (est.): ${cacheTimerText ? `Active (Expires in ${cacheTimerText})` : 'Inactive'}</div>`;
     }
     
     tooltipEl.innerHTML = html;
@@ -207,7 +207,7 @@ function showArchiveSuggestion() {
   card.style.cssText = `
     position: fixed;
     bottom: 90px;
-    right: 24px;
+    ${widgetSide}: 24px;
     width: 320px;
     background: var(--bg-card, #0a0a0a);
     color: var(--text-main, #f5f5f5);
@@ -292,11 +292,7 @@ function showArchiveSuggestion() {
     card.style.transform = 'translateY(20px)';
     setTimeout(() => card.remove(), 350);
     
-    const menuEl = uiEl('contextos-floating-ui')?.querySelector('div');
-    if (menuEl) {
-      menuEl.style.display = 'block';
-      renderFloatingMenu(menuEl, 'extract');
-    }
+    openFloatingMenu('extract');
   };
   archiveBtn.onmouseover = () => { archiveBtn.style.opacity = '0.9'; };
   archiveBtn.onmouseout = () => { archiveBtn.style.opacity = '1'; };
@@ -410,7 +406,18 @@ function triggerTokenUpdate() {
   }, 1000);
 }
 
+let messageObserver = null;
+let observedRoot = null;
+
+// Watches the conversation area (<main> on all supported sites) rather than
+// the whole body, so sidebar/menu churn doesn't trigger recounts. Called
+// again after SPA navigation in case the app replaced <main>.
 function startMessageObserver() {
+  const target = document.querySelector('main') || document.body;
+  if (messageObserver && observedRoot === target && target.isConnected) return;
+  if (messageObserver) messageObserver.disconnect();
+  observedRoot = target;
+
   const observer = new MutationObserver((mutations) => {
     let shouldUpdate = false;
     const editor = getEditorElement();
@@ -428,9 +435,10 @@ function startMessageObserver() {
     }
   });
   
-  observer.observe(document.body, {
+  observer.observe(target, {
     childList: true,
     subtree: true,
     characterData: true
   });
+  messageObserver = observer;
 }

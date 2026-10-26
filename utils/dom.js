@@ -13,7 +13,8 @@ function escapeHtml(str) {
 // treats its children as alternating user/assistant turns. Used when a
 // platform's specific selectors (class names, data attributes) find
 // nothing, so extraction degrades gracefully instead of returning empty.
-function extractAlternatingConversationFallback() {
+// `detectRole(block, index)` can override the default alternation.
+function extractAlternatingConversationFallback(detectRole = (block, i) => (i % 2 === 0 ? 'user' : 'assistant')) {
   const messages = [];
   const scrollables = [];
 
@@ -37,7 +38,7 @@ function extractAlternatingConversationFallback() {
     if (messageBlocks.length >= 2) {
       messageBlocks.forEach((block, i) => {
         messages.push({
-          role: i % 2 === 0 ? 'user' : 'assistant',
+          role: detectRole(block, i),
           content: block.innerText.trim()
         });
       });

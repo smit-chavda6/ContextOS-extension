@@ -745,6 +745,60 @@ function mutateCapsules(mutate) {
   return run;
 }
 
+const MAX_CAPSULE_HISTORY = 5;
+
+// Snapshot of a capsule's content (no ids/history) for its version history
+function capsuleSnapshot(capsule) {
+  const snapshot = { savedAt: capsule.updatedAt || capsule.createdAt, platform: capsule.platform };
+  for (const field of [...CAPSULE_TEXT_FIELDS, ...CAPSULE_LIST_FIELDS, 'codeVault']) {
+    snapshot[field] = capsule[field];
+  }
+  return snapshot;
+}
+
+// Only http(s) links are kept as a capsule's source (they are opened with
+// chrome.tabs.create from the library).
+function safeSourceUrl(url) {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+// Validates an exported library (JSON) and returns capsules ready to store.
+// Ids that already exist get a new id unless the content is identical, in
+// which case the capsule is skipped.
+function prepareImport(incoming, existing) {
+  const list = Array.isArray(incoming) ? incoming : Array.isArray(incoming?.capsules) ? incoming.capsules : null;
+  if (!list) throw new Error('Not a ContextOS library export');
+  const byId = new Map(existing.map(c => [c.id, c]));
+  const sameContent = (a, b) => JSON.stringify(normalizeCapsule(a)) === JSON.stringify(normalizeCapsule(b));
+  const prepared = [];
+  let skipped = 0;
+
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') { skipped++; continue; }
+    const data = normalizeCapsule(raw);
+    const clash = typeof raw.id === 'string' ? byId.get(raw.id) : null;
+    if (clash && sameContent(clash, raw)) { skipped++; continue; }
+    const now = Date.now();
+    const capsule = {
+      ...data,
+      id: typeof raw.id === 'string' && raw.id && !clash ? raw.id : crypto.randomUUID(),
+      createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : now,
+      updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+      platform: typeof raw.platform === 'string' ? raw.platform : 'imported',
+      projectName: data.projectName || 'Unnamed project',
+      sourceUrl: safeSourceUrl(raw.sourceUrl)
+    };
+    byId.set(capsule.id, capsule);
+    prepared.push(capsule);
+  }
+  return { prepared, skipped };
+}
+
 function respondWith(promise, sendResponse) {
   promise
     .then(value => sendResponse({ success: true, ...value }))
@@ -828,19 +882,37 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }
 
       const now = Date.now();
-      const newCapsule = {
+      const content = {
         ...data,
-        id: crypto.randomUUID(),
-        createdAt: now,
-        updatedAt: now,
         platform: capsuleData.platform,
         projectName: data.projectName || capsuleData.projectName || 'Unnamed project',
-        sourceUrl: capsuleData.sourceUrl || ''
+        sourceUrl: safeSourceUrl(capsuleData.sourceUrl)
       };
-      await mutateCapsules(capsules => { capsules.push(newCapsule); });
-      if (embedding) await secureSet(EMBEDDING_PREFIX + newCapsule.id, embedding);
-      return { capsule: newCapsule };
+
+      const saved = await mutateCapsules(capsules => {
+        // Re-extraction of a saved chat: replace the content in place and
+        // keep the previous versions.
+        const existing = capsuleData.replaceId ? capsules.find(c => c.id === capsuleData.replaceId) : null;
+        if (existing) {
+          const history = [capsuleSnapshot(existing), ...(existing.history || [])].slice(0, MAX_CAPSULE_HISTORY);
+          Object.assign(existing, content, { updatedAt: now, history });
+          return existing;
+        }
+        const capsule = { ...content, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+        capsules.push(capsule);
+        return capsule;
+      });
+      if (embedding) await secureSet(EMBEDDING_PREFIX + saved.id, embedding);
+      return { capsule: saved, updated: saved.history?.length > 0 && !!capsuleData.replaceId };
     })(), sendResponse);
+  }
+
+  if (request.action === 'importCapsules') {
+    return respondWith(mutateCapsules(capsules => {
+      const { prepared, skipped } = prepareImport(request.library, capsules);
+      capsules.push(...prepared);
+      return { imported: prepared.length, skipped };
+    }), sendResponse);
   }
 
   if (request.action === 'deleteCapsule') {

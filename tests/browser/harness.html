@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>ContextOS widget harness</title>
+<style>
+  /* Hostile host-page CSS that used to leak into the widget */
+  button { background: red !important; font-size: 30px; }
+  div { font-family: "Comic Sans MS"; }
+  .detail-row, .capsule-card, .success-container { display: none !important; }
+  body { color: lime; }
+</style>
+<script>
+  // Minimal chrome.* stub; the test drives everything through the page.
+  const store = { contextos_theme: 'dark', contextos_capsules: [
+    { id: 'a', createdAt: Date.now(), sourceUrl: 'http://127.0.0.1/other', projectName: 'Alpha Project', techStack: ['Rust', 'Tokio'], goals: ['g'] },
+    { id: 'b', createdAt: Date.now() - 40 * 864e5, sourceUrl: 'http://127.0.0.1/old', projectName: 'Old Project', techStack: ['Go'], goals: [] } ] };
+  const changeListeners = [];
+  window.__sent = [];
+  window.chrome = {
+    runtime: { id: 'test', getURL: p => '/' + p, lastError: null,
+      sendMessage: (msg, cb) => { window.__sent.push(msg); setTimeout(() => cb && cb(msg.action === 'extractContext'
+        ? { success: true, data: { projectName: 'Harness Capsule', techStack: ['JS'], goals: ['a', 'b'], decisions: [], summary: 'Summary text' }, usage: { inputTokens: 1200, outputTokens: 300, requests: 1 } }
+        : { success: true, capsule: { id: 'new' } }), 300); },
+      onMessage: { addListener() {} } },
+    storage: { local: {
+      get: (k, cb) => { const o = {}; [].concat(k).forEach(x => { if (x in store) o[x] = structuredClone(store[x]); }); setTimeout(() => cb(o), 0); },
+      set: (o, cb) => { const old = { ...store }; Object.assign(store, o); changeListeners.forEach(fn => fn(Object.fromEntries(Object.keys(o).map(x => [x, { newValue: o[x], oldValue: old[x] }])), 'local')); cb && cb(); } },
+      onChanged: { addListener: fn => changeListeners.push(fn) } }
+  };
+</script>
+</head><body>
+<h1>Host page</h1>
+<div class="ql-editor" contenteditable="true" style="width:400px;height:60px;border:1px solid #999">some draft text for the counter</div>
+<main id="chat"><p>user: hello there this is a test message</p><p>assistant: and this is a reply message</p></main>
+<!--CONTENT_SCRIPTS-->
+<script>
+  function extractClaude() { return []; }
+  function extractChatGPT() { return []; }
+  function extractDeepSeek() { return []; }
+  function extractGemini() { return [{ role: 'user', content: 'hello there this is a test' }, { role: 'assistant', content: 'and this is a reply message' }]; }
+  function detectPlatform() { return 'gemini'; }
+</script>
+</body></html>

@@ -1,0 +1,106 @@
+// Loads the real popup (popup/popup.html) with a chrome.* stub
+// (popup-stub.js) and exercises the library, inject, extract and settings
+// flows.
+import { runBrowserTest, sleep } from './cdp.mjs';
+
+const $ = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
+const byText = (sel, text) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find(el => el.innerText.toUpperCase().includes(${JSON.stringify(text.toUpperCase())}))`;
+
+await runBrowserTest(async (check, { evaluate, clickEl, navigate, screenshot }) => {
+  await navigate('/popup/popup.html', 1500);
+
+  // Settings loaded through the background (getSettings), configured → saved view
+  check('settings loaded via background message', await evaluate(`window.__sent.some(m => m.action === 'getSettings')`));
+  check('configured provider shows saved view', await evaluate(`!${$('#settings-saved-view')}.classList.contains('hidden') && ${$('#settings-edit-view')}.classList.contains('hidden')`));
+  check('no provider keys read from chrome.storage', await evaluate(`!('contextos_provider_keys' in window.__store)`));
+
+  await clickEl(`document.querySelector('.nav-tab[data-tab="settings"]')`);
+  await sleep(200);
+  await screenshot('popup-settings.png');
+
+  // Widget settings
+  check('widget platform toggles rendered', await evaluate(`document.querySelectorAll('#widget-platforms input').length === 4`));
+  await evaluate(`(() => { const box = document.querySelectorAll('#widget-platforms input')[2]; box.click(); })()`);
+  check('unchecking a platform hides the widget there', await evaluate(`JSON.stringify(window.__store.contextos_hidden_platforms) === '["gemini"]'`));
+  await evaluate(`(() => { const s = ${$('#widget-side')}; s.value = 'left'; s.dispatchEvent(new Event('change')); })()`);
+  check('position setting saved', await evaluate(`window.__store.contextos_widget_side === 'left'`));
+
+  // Library
+  await clickEl(`document.querySelector('.nav-tab[data-tab="contexts"]')`);
+  await sleep(400);
+  check('library lists capsules, most recent first', await evaluate(`[...document.querySelectorAll('.capsule-name')].map(e => e.textContent).join('|') === 'Fresh Project|Stale Project'`));
+
+  await clickEl($('#btn-export-library'));
+  await sleep(200);
+  check('export all downloads a library file', await evaluate(`window.__downloads.length === 1 && /contextos-library-.*\\.json$/.test(window.__downloads[0].filename)`));
+
+  // Import goes to the background
+  await evaluate(`(async () => {
+    const input = ${$('#import-library-file')};
+    const dt = new DataTransfer();
+    dt.items.add(new File([JSON.stringify({ format: 'contextos-library', capsules: [{ projectName: 'X' }] })], 'lib.json', { type: 'application/json' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  })()`);
+  await sleep(300);
+  check('import sends the parsed library to the background', await evaluate(`window.__sent.some(m => m.action === 'importCapsules' && m.library.capsules[0].projectName === 'X')`));
+  check('import result reported', await evaluate(`${$('#custom-alert-message')}.textContent.includes('Imported 2 contexts') && ${$('#custom-alert-message')}.textContent.includes('1 skipped')`));
+  await clickEl($('#btn-custom-alert-ok'));
+
+  // Search uses the background ranking
+  await evaluate(`(() => { const i = ${$('#search-contexts')}; i.value = 'old'; i.dispatchEvent(new Event('input')); })()`);
+  await sleep(700);
+  check('search asks the background to rank', await evaluate(`window.__sent.some(m => m.action === 'searchCapsules' && m.query === 'old')`));
+  check('ranked results shown', await evaluate(`[...document.querySelectorAll('.capsule-item')].filter(e => e.style.display !== 'none').map(e => e.dataset.id).join() === 'stale'`));
+  await evaluate(`(() => { const i = ${$('#search-contexts')}; i.value = ''; i.dispatchEvent(new Event('input')); })()`);
+  await sleep(300);
+
+  // View: section picker + estimate
+  await clickEl(`document.querySelector('.capsule-item[data-id="fresh"] .btn-view')`);
+  await sleep(400);
+  check('library toolbar hidden in single view', await evaluate(`${$('#tab-contexts .library-toolbar')}.classList.contains('hidden')`));
+  check('section picker rendered', await evaluate(`document.querySelectorAll('#inject-section-list input').length === 10`));
+  const before = await evaluate(`${$('#inject-estimate')}.textContent`);
+  await evaluate(`(() => { const row = [...document.querySelectorAll('#inject-section-list label')].find(l => l.textContent === 'Open questions'); row.querySelector('input').click(); })()`);
+  const after = await evaluate(`${$('#inject-estimate')}.textContent`);
+  check('token estimate updates with sections', before !== after && /≈ \d/.test(after), `${before} → ${after}`);
+  await screenshot('popup-view.png');
+  check('section choice remembered', await evaluate(`window.__store.contextos_inject_sections.includes('openQuestions')`));
+
+  await clickEl($('#btn-inject'));
+  await sleep(300);
+  const injected = await evaluate(`window.__tabMessages.find(m => m.action === 'injectText')?.text || ''`);
+  check('injected text uses selected sections', injected.includes('**Open questions:**') && injected.includes('Which DB?'));
+  check('popup closes after inject', await evaluate(`window.__closed === true`));
+
+  // Stale capsule: confirm before inject
+  await evaluate(`window.__tabMessages.length = 0; window.__closed = false;`);
+  await navigate('/popup/popup.html', 1200);
+  await clickEl(`document.querySelector('.nav-tab[data-tab="contexts"]')`);
+  await sleep(400);
+  await clickEl(`document.querySelector('.capsule-item[data-id="stale"] .btn-view')`);
+  await sleep(400);
+  await clickEl($('#btn-inject'));
+  await sleep(200);
+  check('stale capsule asks for confirmation', await evaluate(`!${$('#custom-confirm')}.classList.contains('hidden')`));
+  check('nothing injected before confirming', await evaluate(`!window.__tabMessages.some(m => m.action === 'injectText')`));
+  await evaluate(`${$('#custom-confirm-check')}.checked = true`);
+  await clickEl($('#btn-custom-confirm-ok'));
+  await sleep(300);
+  check('confirmed inject goes through', await evaluate(`window.__tabMessages.some(m => m.action === 'injectText')`));
+  check('"don\'t warn again" remembered', await evaluate(`(window.__store.skipped_stale_capsules || []).includes('stale')`));
+
+  // Extraction: usage shown, update existing offered for the same chat
+  await navigate('/popup/popup.html', 1200);
+  await clickEl(`document.querySelector('.nav-tab[data-tab="extract"]')`);
+  await sleep(200);
+  await clickEl($('#btn-extract'));
+  await sleep(800);
+  check('extraction result shows token usage', await evaluate(`${$('#result-preview')}.innerText.includes('5,000 in / 700 out tokens · 2 requests')`));
+  check('update-existing offered for a saved chat', await evaluate(`!${$('#btn-update-existing')}.classList.contains('hidden') && ${$('#btn-update-existing')}.textContent.includes('Fresh Project')`));
+  check('save becomes "Save as New"', await evaluate(`${$('#btn-save-label')}.textContent === 'Save as New'`));
+  await clickEl($('#btn-update-existing'));
+  await sleep(300);
+  check('update sends replaceId', await evaluate(`window.__sent.some(m => m.action === 'saveCapsule' && m.capsule.replaceId === 'fresh')`));
+  check('saved state shown', await evaluate(`${$('#saved-summary')}.textContent.startsWith('Updated:')`));
+}, { width: 380, height: 640 });

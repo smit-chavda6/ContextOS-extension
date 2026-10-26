@@ -99,7 +99,7 @@ export function loadContentScripts({ href, cookie = '', fetch, domMessages = [],
 
 // Classic scripts that only define functions (utils/*), loaded together
 export function loadScripts(files, globals = {}) {
-  const ctx = { console: quietConsole, structuredClone, ...globals };
+  const ctx = { console: quietConsole, structuredClone, URL, ...globals };
   vm.createContext(ctx);
   for (const file of files) vm.runInContext(readSource(file), ctx, { filename: file });
   return { ctx, get: (expr) => JSON.parse(JSON.stringify(vm.runInContext(expr, ctx))) };

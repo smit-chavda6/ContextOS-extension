@@ -75,7 +75,7 @@ function updateClaudeUsageUI() {
       <span>${remainingPercent.toFixed(0)}% Left</span>
     </div>
     <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-      <span style="font-weight: 500;">Prompt Cache:</span>
+      <span style="font-weight: 500;" title="Estimated from the last message time (assumes a 5-minute cache window)">Prompt Cache (est.):</span>
       <span style="font-weight: 600; color: ${cacheTimerText ? '#10b981' : 'var(--text-muted)'};">${cacheTimerText ? `Active (${cacheTimerText})` : 'Inactive'}</span>
     </div>
   `;
@@ -102,6 +102,7 @@ function setupBridgeListener() {
       apiConversationTokens = null; // Clear cached API tokens for the new chat!
       claudePromptCacheUntil = null; // Reset cache timer for the new chat!
       setTimeout(() => {
+        startMessageObserver();
         updateTokenTracking();
         updateInputCounter();
       }, 500); // 500ms delay to let messages render
