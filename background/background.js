@@ -294,6 +294,11 @@ async function requestProvider(provider, providerConfig, messages, params, conte
     }
   }
 
+  // Verification only proves the key and endpoint work. Reasoning models
+  // (e.g. Gemini 2.5+ "thinking") can spend the tiny verify budget on
+  // thinking and return no text, which isn't a credentials problem.
+  if (context === 'verify') return { text: '', usage: readUsage(data) };
+
   let text;
   try {
     text = adapter.parse(data);

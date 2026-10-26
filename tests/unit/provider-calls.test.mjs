@@ -69,3 +69,19 @@ test('failures no longer raise OS notifications', async () => {
   const r = await bg.send({ action: 'verifyLLM', provider: 'openai', config: { apiKey: 'k' } });
   assert.equal(r.success, false);
 });
+
+test('verify succeeds when a thinking model returns no text within the tiny budget', async () => {
+  const bg = loadBackground({
+    // Gemini 2.5+ shape when maxOutputTokens is used up by thinking
+    fetch: async () => jsonResponse({ candidates: [{ finishReason: 'MAX_TOKENS', content: { role: 'model' } }], usageMetadata: { promptTokenCount: 3 } })
+  });
+  const r = await bg.send({ action: 'verifyLLM', provider: 'gemini', config: { apiKey: 'k' } });
+  assert.equal(r.success, true, r.error);
+});
+
+test('verify still fails on a rejected key', async () => {
+  const bg = loadBackground({ fetch: async () => jsonResponse({ error: { message: 'API key not valid' } }, 400) });
+  const r = await bg.send({ action: 'verifyLLM', provider: 'gemini', config: { apiKey: 'bad' } });
+  assert.equal(r.success, false);
+  assert.match(r.error, /API key not valid/);
+});

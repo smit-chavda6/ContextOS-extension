@@ -59,7 +59,8 @@ test('HTTP errors keep status and body detail', async () => {
   assert.match(r.error, /Ollama error 400: model not found/);
 
   bg.setFetch(async () => jsonResponse({ candidates: [] }));
-  r = await bg.send({ action: 'verifyLLM', provider: 'gemini', config: { apiKey: 'k' } });
+  await configureProvider(bg, 'gemini', { apiKey: 'k' });
+  r = await bg.send({ action: 'extractContext', messages: [{ role: 'user', content: 'hello there' }], chatTitle: '', mode: 'normal' });
   assert.match(r.error, /unexpected response shape/);
 
   bg.setFetch(async () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; });
