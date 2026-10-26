@@ -52,10 +52,16 @@
       ],
       "js": [
         "utils/dom.js",
+        "utils/capsule-format.js",
         "content/extractors/claude.js",
         "content/extractors/chatgpt.js",
         "content/extractors/gemini.js",
         "content/extractors/deepseek.js",
+        "content/extract.js",
+        "content/inject.js",
+        "content/widget.js",
+        "content/tokens.js",
+        "content/claude-usage.js",
         "content/content.js"
       ],
       "run_at": "document_idle"

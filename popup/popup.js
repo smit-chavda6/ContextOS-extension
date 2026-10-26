@@ -35,16 +35,11 @@ async function ensureContentScript(tabId) {
     return true;
   } catch (e) {
     try {
+      // Same files, same order as the manifest's content script entry
+      const { js } = chrome.runtime.getManifest().content_scripts.find(cs => cs.js.includes('content/content.js'));
       await chrome.scripting.executeScript({
         target: { tabId: tabId },
-        files: [
-          "utils/dom.js",
-          "content/extractors/claude.js",
-          "content/extractors/chatgpt.js",
-          "content/extractors/gemini.js",
-          "content/extractors/deepseek.js",
-          "content/content.js"
-        ]
+        files: js
       });
       await new Promise(r => setTimeout(r, 100));
       return true;
@@ -611,36 +606,6 @@ async function loadContextsList() {
       loadContextsList();
     });
   });
-}
-
-function formatCapsuleForInject(capsule) {
-  const lines = [];
-  lines.push('## Context for this conversation');
-  lines.push('');
-  if (capsule.projectName) { lines.push(`**Project:** ${capsule.projectName}`); lines.push(''); }
-  if (capsule.goals?.length > 0) { lines.push('**Goals:**'); capsule.goals.forEach(g => lines.push(`- ${g}`)); lines.push(''); }
-  if (capsule.techStack?.length > 0) { lines.push(`**Tech stack:** ${capsule.techStack.join(', ')}`); lines.push(''); }
-  if (capsule.constraints?.length > 0) { lines.push('**Constraints:**'); capsule.constraints.forEach(c => lines.push(`- ${c}`)); lines.push(''); }
-  if (capsule.decisions?.length > 0) { lines.push('**Previous decisions:**'); capsule.decisions.forEach(d => lines.push(`- ${d}`)); lines.push(''); }
-  if (capsule.avoidList?.length > 0) { lines.push('**Never suggest or use:**'); capsule.avoidList.forEach(a => lines.push(`- ${a}`)); lines.push(''); }
-  if (capsule.tone) { lines.push(`**Tone:** ${capsule.tone}`); lines.push(''); }
-  
-  if (capsule.codeVault?.length > 0) {
-    lines.push('**Code Vault (Reference):**');
-    capsule.codeVault.forEach(cv => {
-      lines.push(`\n_${cv.filename || 'Snippet'} (${cv.language})_`);
-      lines.push('```' + (cv.language || ''));
-      lines.push(cv.code);
-      lines.push('```');
-    });
-    lines.push('');
-  }
-  
-  lines.push('---');
-  lines.push('');
-  lines.push('Now continuing from this context:');
-  lines.push('');
-  return lines.join('\n');
 }
 
 async function viewContext(id) {
