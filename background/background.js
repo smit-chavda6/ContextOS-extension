@@ -244,7 +244,9 @@ async function fetchJson(url, options, label, timeoutMs) {
       || (typeof data?.error === 'string' ? data.error : '')
       || text.slice(0, 200)
       || res.statusText;
-    throw new Error(`${label} error ${res.status}: ${detail}`);
+    const err = new Error(`${label} error ${res.status}: ${detail}`);
+    err.status = res.status;
+    throw err;
   }
   if (data === null) throw new Error(`${label} returned a non-JSON response`);
   return data;
@@ -268,20 +270,63 @@ async function requestProvider(provider, providerConfig, messages, params, conte
   const model = providerConfig.model || adapter.defaultModel || '';
   const url = adapter.url(providerConfig, model);
   const headers = adapter.headers(providerConfig);
-  const body = adapter.body(model, messages, params);
+  const modelKey = `${provider}:${model || providerConfig.deployment || ''}`;
 
-  const data = await fetchJson(url, {
+  const send = (requestParams) => fetchJson(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify(body)
+    body: JSON.stringify(adapter.body(model, messages, requestParams))
   }, adapter.label, REQUEST_TIMEOUT_MS[context] || REQUEST_TIMEOUT_MS.call);
 
+  let data;
+  if (NO_TEMPERATURE_MODELS.has(modelKey)) {
+    data = await send(withoutTemperature(params));
+  } else {
+    try {
+      data = await send(params);
+    } catch (err) {
+      // Reasoning models (OpenAI o-series / gpt-5 family, some Azure
+      // deployments) reject `temperature`; retry once without it and
+      // remember the model for the rest of the session.
+      if (err.status !== 400 || !/temperature/i.test(err.message) || !('temperature' in params)) throw err;
+      NO_TEMPERATURE_MODELS.add(modelKey);
+      data = await send(withoutTemperature(params));
+    }
+  }
+
+  let text;
   try {
-    return adapter.parse(data);
+    text = adapter.parse(data);
   } catch (_) {
     // e.g. Gemini safety blocks return no candidates
     throw new Error(`${adapter.label} returned an unexpected response shape`);
   }
+  return { text, usage: readUsage(data) };
+}
+
+const NO_TEMPERATURE_MODELS = new Set();
+
+function withoutTemperature(params) {
+  const { temperature, ...rest } = params;
+  return rest;
+}
+
+// Token counts as reported by the provider (OpenAI-compatible, Anthropic
+// and Gemini shapes); zeros when the response has none.
+function readUsage(data) {
+  const u = data?.usage || {};
+  const g = data?.usageMetadata || {};
+  return {
+    inputTokens: u.prompt_tokens ?? u.input_tokens ?? g.promptTokenCount ?? 0,
+    outputTokens: u.completion_tokens ?? u.output_tokens ?? g.candidatesTokenCount ?? 0
+  };
+}
+
+function addUsage(total, usage) {
+  total.inputTokens += usage.inputTokens;
+  total.outputTokens += usage.outputTokens;
+  total.requests += 1;
+  return total;
 }
 
 // callLLM's output-token cap needs to scale with extraction mode (deep mode
@@ -503,18 +548,6 @@ async function verifyLLM(provider, providerConfig) {
   await requestProvider(provider, providerConfig, messages, VERIFY_PARAMS[provider] || {}, 'verify');
   return true;
 }
-function showErrorNotification(title, message) {
-  if (typeof chrome !== 'undefined' && chrome.notifications) {
-    chrome.notifications.create({
-      type: 'basic',
-      iconUrl: '/icons/icon128.png',
-      title: title || 'ContextOS Alert',
-      message: message || 'An error occurred.',
-      priority: 2
-    });
-  }
-}
-
 // Transcript characters per request. Hosted models get ~30k tokens of
 // transcript; Ollama, OpenRouter's default free model and unknown custom
 // endpoints are assumed to have ~8k-token contexts. Longer chats are split
@@ -601,28 +634,32 @@ async function extractFromConversation(messages, chatTitle, mode) {
   // usually stated) and the most recent parts.
   if (chunks.length > MAX_CHUNKS) chunks = [chunks[0], ...chunks.slice(-(MAX_CHUNKS - 1))];
 
+  const usage = { inputTokens: 0, outputTokens: 0, requests: 0 };
+
   const extractChunk = async (text, i) => {
     const part = chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : '';
-    const raw = await callLLM([
+    const response = await callLLM([
       { role: 'system', content: prompt },
       { role: 'user', content: `Chat Page Title: "${chatTitle || ''}"\n\nExtract context from this conversation${part}:\n\n${text}` }
     ], maxTokens);
-    return normalizeCapsule(parseExtractionResponse(raw));
+    addUsage(usage, response.usage);
+    return normalizeCapsule(parseExtractionResponse(response.text));
   };
 
-  if (chunks.length === 1) return extractChunk(chunks[0], 0);
+  if (chunks.length === 1) return { data: await extractChunk(chunks[0], 0), usage };
 
   // Two at a time to stay under typical per-minute rate limits.
   const parts = await mapWithConcurrency(chunks, 2, extractChunk);
   try {
-    const raw = await callLLM([
+    const response = await callLLM([
       { role: 'system', content: MERGE_PROMPT },
       { role: 'user', content: `Chat Page Title: "${chatTitle || ''}"\n\nPartial extractions in order:\n\n${JSON.stringify(parts)}` }
     ], maxTokens);
-    return normalizeCapsule(parseExtractionResponse(raw));
+    addUsage(usage, response.usage);
+    return { data: normalizeCapsule(parseExtractionResponse(response.text)), usage };
   } catch (err) {
     console.warn('Merge request failed, merging locally:', err);
-    return mergeCapsulesLocally(parts);
+    return { data: mergeCapsulesLocally(parts), usage };
   }
 }
 
@@ -719,21 +756,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'verifyLLM') {
     verifyLLM(request.provider, request.config)
       .then(() => sendResponse({ success: true }))
-      .catch(err => {
-        showErrorNotification('Settings Verification Failed', err.message);
-        sendResponse({ success: false, error: err.message });
-      });
+      .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
   }
 
   if (request.action === 'extractContext') {
     const { messages, chatTitle, mode } = request;
     extractFromConversation(messages, chatTitle, mode)
-      .then(data => sendResponse({ success: true, data }))
-      .catch(err => {
-        showErrorNotification('Context Extraction Failed', err.message);
-        sendResponse({ success: false, error: 'Extraction failed: ' + err.message });
-      });
+      .then(({ data, usage }) => sendResponse({ success: true, data, usage }))
+      .catch(err => sendResponse({ success: false, error: 'Extraction failed: ' + err.message }));
 
     return true;
   }

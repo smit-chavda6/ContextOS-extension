@@ -12,8 +12,7 @@
     "storage",
     "activeTab",
     "scripting",
-    "downloads",
-    "notifications"
+    "downloads"
   ],
   "host_permissions": [
     "https://claude.ai/*",
