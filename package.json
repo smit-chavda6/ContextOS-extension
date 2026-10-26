@@ -1,0 +1,13 @@
+{
+  "name": "contextos-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/unit/**/*.test.mjs\"",
+    "test:browser": "node tests/browser/widget.test.mjs",
+    "pack": "node pack-extension.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
