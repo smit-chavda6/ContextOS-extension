@@ -110,19 +110,19 @@ function ModelCard({ model, index }) {
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             {model.recommended && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono uppercase tracking-wider border border-emerald-400/50 text-emerald-400 px-2 py-0.5 mb-2">
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider border border-emerald-400/50 text-emerald-400 px-2 py-0.5 mb-2">
                 <Star className="w-2.5 h-2.5" /> Recommended
               </span>
             )}
             <h3 className="font-editorial text-lg font-normal text-[var(--text-main)] leading-tight">{model.name}</h3>
             <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{model.provider}</span>
           </div>
-          <span className={`text-[9px] font-mono uppercase tracking-wider px-2 py-1 border shrink-0 ${cfg.border} ${cfg.color} ${cfg.bg}`}>{cfg.label}</span>
+          <span className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border shrink-0 ${cfg.border} ${cfg.color} ${cfg.bg}`}>{cfg.label}</span>
         </div>
         <div className="grid grid-cols-2 gap-2 mb-4">
           {[['Model ID', model.modelId + (model.isDefault ? ' (default)' : '')], ['Cost', model.cost], ['JSON output', model.json], ['API key', model.key]].map(([label, val]) => (
             <div key={label} className="bg-[var(--bg)] border border-[var(--border)] p-2">
-              <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--text-muted)] block">{label}</span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] block">{label}</span>
               <span className={`text-[11px] font-medium ${label === 'JSON output' ? (model.json.startsWith('Native') ? 'text-emerald-400' : 'text-amber-400') : label === 'Model ID' ? 'font-mono break-all' : 'text-[var(--text-main)]'}`}>{val}</span>
             </div>
           ))}
@@ -143,11 +143,11 @@ function ModelCard({ model, index }) {
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden border-t border-[var(--border)]">
             <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <span className="text-[9px] font-mono uppercase tracking-wider text-emerald-400 block mb-2">Pros</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 block mb-2">Pros</span>
                 <ul className="space-y-1.5">{model.pros.map(p => <li key={p} className="flex items-start gap-2"><Check className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" /><span className="text-[11px] text-[var(--text-muted)]">{p}</span></li>)}</ul>
               </div>
               <div>
-                <span className="text-[9px] font-mono uppercase tracking-wider text-red-400 block mb-2">Cons</span>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-red-400 block mb-2">Cons</span>
                 <ul className="space-y-1.5">{model.cons.map(c => <li key={c} className="flex items-start gap-2"><X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" /><span className="text-[11px] text-[var(--text-muted)]">{c}</span></li>)}</ul>
               </div>
             </div>
@@ -178,6 +178,8 @@ export default function ModelsPage() {
   const [shutterColor, setShutterColor] = useState('var(--text-main)');
 
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+
+  useEffect(() => { document.title = 'Which AI model? · ContextOS'; }, []);
 
   // Sync Theme State with Body class & LocalStorage
   useEffect(() => {
@@ -261,7 +263,7 @@ export default function ModelsPage() {
 
       {/* Dynamic Cursor ambient glow */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 hidden md:block"
+        className="cursor-glow pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 hidden md:block"
         style={{
           background: `radial-gradient(circle 500px at ${mousePos.x}px ${mousePos.y}px, var(--glow-color), transparent 80%)`
         }}
@@ -279,7 +281,7 @@ export default function ModelsPage() {
             </Link>
             <span className="text-[var(--border)]">|</span>
             <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
-            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
+            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
               Model Guide
             </span>
           </div>
@@ -356,7 +358,7 @@ export default function ModelsPage() {
                   <div className="w-8 h-8 border border-[var(--border)] flex items-center justify-center mb-6">{icon}</div>
                   <div className="flex items-center gap-2 mb-3">
                     <h3 className="font-editorial text-xl font-normal text-[var(--text-main)]">{title}</h3>
-                    <span className={`text-[8px] font-mono uppercase tracking-wider border px-1.5 py-0.5 ${tagColor}`}>{tag}</span>
+                    <span className={`text-[10px] font-mono uppercase tracking-wider border px-1.5 py-0.5 ${tagColor}`}>{tag}</span>
                   </div>
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed">{desc}</p>
                 </div>
@@ -374,17 +376,17 @@ export default function ModelsPage() {
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {PROVIDERS.map(p => (
-                    <button key={p} onClick={() => setProviderFilter(p)} className={`text-[9px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${providerFilter === p ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--border-focus)]'}`}>{p}</button>
+                    <button key={p} onClick={() => setProviderFilter(p)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${providerFilter === p ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--border-focus)]'}`}>{p}</button>
                   ))}
                 </div>
                 <div className="flex gap-1.5 flex-wrap">
                   {RATINGS.map(r => (
-                    <button key={r} onClick={() => setRatingFilter(r)} className={`text-[9px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${ratingFilter === r ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>{r === 'All' ? 'All Ratings' : RATING_CONFIG[r]?.label || r}</button>
+                    <button key={r} onClick={() => setRatingFilter(r)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${ratingFilter === r ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>{r === 'All' ? 'All Ratings' : RATING_CONFIG[r]?.label || r}</button>
                   ))}
-                  <button onClick={() => setShowOnlyRecommended(v => !v)} className={`text-[9px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 flex items-center gap-1.5 ${showOnlyRecommended ? 'bg-emerald-400 text-[var(--bg)] border-emerald-400' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}><Star className="w-2.5 h-2.5" /> Recommended Only</button>
+                  <button onClick={() => setShowOnlyRecommended(v => !v)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 flex items-center gap-1.5 ${showOnlyRecommended ? 'bg-emerald-400 text-[var(--bg)] border-emerald-400' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}><Star className="w-2.5 h-2.5" /> Recommended Only</button>
                 </div>
               </div>
-              <div className="mt-2.5 text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider">{filtered.length} of {MODELS.length} models</div>
+              <div className="mt-2.5 text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">{filtered.length} of {MODELS.length} models</div>
             </div>
 
             <div className="px-6 md:px-12 pt-10 pb-4">

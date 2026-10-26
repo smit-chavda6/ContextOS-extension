@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Tailwind's font-sans (used across the site) is Inter, like the extension */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Bundled fonts (OFL), shared with the extension: no requests to Google */
+@font-face { font-family: 'Inter'; src: url('../../fonts/inter-latin.woff2') format('woff2'); font-weight: 300 600; font-display: swap; }
+@font-face { font-family: 'Playfair Display'; src: url('../../fonts/playfair-latin.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: 'Playfair Display'; src: url('../../fonts/playfair-italic-latin.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+
 :root {
   --bg: #050505;
   --bg-card: #0a0a0a;
@@ -19,7 +29,7 @@ body.light {
   --bg-card: #ffffff;
   --bg-hover: #f0f0f0;
   --text-main: #171717;
-  --text-muted: #737373;
+  --text-muted: #5c5c5c;
   --border: #e5e5e5;
   --border-focus: #a3a3a3;
   --glow-color: rgba(0, 0, 0, 0.015);
@@ -219,3 +229,29 @@ select:focus {
 body.light select:focus {
   background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
+
+/* Visitors who asked their system for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .cursor-glow { display: none !important; }
+}
+
+/* Skip link: hidden until focused with the keyboard */
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 16px;
+  background: var(--text-main);
+  color: var(--bg);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.skip-link:focus { top: 16px; }

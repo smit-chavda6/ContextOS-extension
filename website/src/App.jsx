@@ -441,12 +441,14 @@ function App() {
         </div>
       )}
 
+      <a href="#main" className="skip-link">Skip to content</a>
+
       {/* Premium Texture & Background Overlays */}
       <div className="noise-grain absolute inset-0 pointer-events-none z-10 opacity-70"></div>
 
       {/* Dynamic Cursor ambient glow */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 hidden md:block"
+        className="cursor-glow pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 hidden md:block"
         style={{
           background: `radial-gradient(circle 500px at ${mousePos.x}px ${mousePos.y}px, var(--glow-color), transparent 80%)`
         }}
@@ -460,7 +462,7 @@ function App() {
           <div className="flex items-center gap-4">
             <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-8 h-8 object-contain rounded-sm select-none" alt="ContextOS Logo" />
             <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
-            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
+            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
               EXTENSION v{VERSION}
             </span>
           </div>
@@ -494,7 +496,7 @@ function App() {
         </header>
 
         {/* HERO SECTION */}
-        <main className="flex-grow">
+        <main id="main" className="flex-grow">
 
           {/* Main Hero grid layout */}
           <section className="grid grid-cols-1 lg:grid-cols-12 border-b border-[var(--border)] relative">
@@ -639,7 +641,7 @@ function App() {
                   {/* Header */}
                   <div className="flex justify-between items-center pb-4 border-b border-[var(--border)] mb-4 select-none">
                     <span className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)]">ContextOS.</span>
-                    <span className="text-[8px] px-2 py-0.5 border border-[var(--border)] font-mono tracking-wider uppercase text-[var(--text-main)] rounded-sm bg-[var(--bg-card)]">
+                    <span className="text-[10px] px-2 py-0.5 border border-[var(--border)] font-mono tracking-wider uppercase text-[var(--text-main)] rounded-sm bg-[var(--bg-card)]">
                       {activePlatform.name}
                     </span>
                   </div>
@@ -785,7 +787,7 @@ function App() {
 
                                 {/* Extracted Summary Card */}
                                 <div className="border border-[var(--border)] p-3 bg-[var(--bg-card)] rounded-sm">
-                                  <span className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Extracted Summary</span>
+                                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Extracted Summary</span>
                                   <p className="text-xs text-[var(--text-main)] font-editorial italic leading-relaxed">
                                     {currentExtraction.data.summary}
                                   </p>
@@ -874,18 +876,18 @@ function App() {
                                     <div className="flex justify-between items-start mb-1.5">
                                       <span className="font-editorial text-sm font-medium text-[var(--text-main)] group-hover:text-white truncate max-w-[150px]">{c.projectName}</span>
                                       <div className="flex items-center gap-1 shrink-0 select-none">
-                                        <span className="text-[8px] border border-[var(--border)] px-1 py-0.2 font-mono uppercase text-[var(--text-muted)] rounded-sm bg-[var(--bg)]">{c.platform}</span>
-                                        <span className="text-[8px] border border-[var(--border)] px-1 py-0.2 font-mono text-[var(--text-muted)] rounded-sm bg-[var(--bg)]" title="Thread link captured">🔗</span>
+                                        <span className="text-[10px] border border-[var(--border)] px-1 py-0.2 font-mono uppercase text-[var(--text-muted)] rounded-sm bg-[var(--bg)]">{c.platform}</span>
+                                        <span className="text-[10px] border border-[var(--border)] px-1 py-0.2 font-mono text-[var(--text-muted)] rounded-sm bg-[var(--bg)]" title="Thread link captured">🔗</span>
                                       </div>
                                     </div>
 
                                     <div className="flex flex-wrap gap-1 mb-2">
                                       {c.techStack.map((t, idx) => (
-                                        <span key={idx} className="text-[8px] px-1.5 py-0.5 border border-[var(--border)] text-[var(--text-muted)] font-mono rounded-sm">{t}</span>
+                                        <span key={idx} className="text-[10px] px-1.5 py-0.5 border border-[var(--border)] text-[var(--text-muted)] font-mono rounded-sm">{t}</span>
                                       ))}
                                     </div>
 
-                                    <div className="flex justify-between items-center text-[9px] font-mono text-[var(--text-muted)]">
+                                    <div className="flex justify-between items-center text-[10px] font-mono text-[var(--text-muted)]">
                                       <span>{new Date(c.createdAt).toLocaleDateString()}</span>
                                       <div className="flex gap-2">
                                         <button
@@ -925,7 +927,7 @@ function App() {
                         >
                           <div className="space-y-4 text-left">
                             <div>
-                              <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">API Provider</label>
+                              <label className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">API Provider</label>
                               <select
                                 value={activeProvider}
                                 onChange={(e) => {
@@ -952,7 +954,7 @@ function App() {
                               >
                                 {activeProvider !== 'ollama' && (
                                   <div>
-                                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">API Key</label>
+                                    <label className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">API Key</label>
                                     <input
                                       type="password"
                                       value={apiKey}
@@ -965,7 +967,7 @@ function App() {
 
                                 {activeProvider === 'ollama' && (
                                   <div>
-                                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Ollama URL</label>
+                                    <label className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Ollama URL</label>
                                     <input
                                       type="text"
                                       defaultValue="http://localhost:11434/v1/chat/completions"
@@ -975,7 +977,7 @@ function App() {
                                 )}
 
                                 <div>
-                                  <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Custom Model Target</label>
+                                  <label className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Custom Model Target</label>
                                   <input
                                     type="text"
                                     placeholder={
@@ -990,7 +992,7 @@ function App() {
                               </motion.div>
                             )}
 
-                            <div className="pt-2 text-[9px] font-mono text-[var(--text-muted)] leading-relaxed select-none">
+                            <div className="pt-2 text-[10px] font-mono text-[var(--text-muted)] leading-relaxed select-none">
                               Credentials are saved locally in the browser's sandbox environment. 
                             </div>
                           </div>
@@ -1056,7 +1058,7 @@ function App() {
 
                           <div className="space-y-4 text-left select-text">
                             <div>
-                              <span className="text-[8px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Goals Identified</span>
+                              <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Goals Identified</span>
                               <ul className="list-disc list-inside text-xs text-[var(--text-main)] space-y-1">
                                 {viewingCapsule.goals.map((g, idx) => (
                                   <li key={idx} className="truncate">{g}</li>
@@ -1065,7 +1067,7 @@ function App() {
                             </div>
 
                             <div>
-                              <span className="text-[8px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Architecture Decisions</span>
+                              <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Architecture Decisions</span>
                               <ul className="list-disc list-inside text-xs text-[var(--text-main)] space-y-1">
                                 {viewingCapsule.decisions.map((d, idx) => (
                                   <li key={idx} className="truncate">{d}</li>
@@ -1074,7 +1076,7 @@ function App() {
                             </div>
 
                             <div>
-                              <span className="text-[8px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Summary snapshot</span>
+                              <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Summary snapshot</span>
                               <p className="text-xs text-[var(--text-muted)] font-editorial italic leading-relaxed">
                                 {viewingCapsule.summary}
                               </p>
@@ -1140,7 +1142,7 @@ function App() {
                     <span className="text-xs uppercase font-mono tracking-wider">{item.name} Scraper</span>
                     <div className="flex items-center gap-2">
                       {selectedPlatform === key && (
-                        <span className="text-[8px] font-mono text-green-400 bg-green-500/10 px-1 py-0.2 rounded-sm border border-green-500/20 animate-pulse">ACTIVE</span>
+                        <span className="text-[10px] font-mono text-green-400 bg-green-500/10 px-1 py-0.2 rounded-sm border border-green-500/20 animate-pulse">ACTIVE</span>
                       )}
                       <span className={`w-1.5 h-1.5 rounded-full ${selectedPlatform === key ? 'bg-[var(--text-main)]' : 'bg-[var(--border)]'}`}></span>
                     </div>
@@ -1156,9 +1158,9 @@ function App() {
               <div className="p-6 md:p-10 border-r border-[var(--border)] flex flex-col justify-between bg-[var(--bg)]/20">
                 <div>
                   <div className="flex justify-between items-center mb-4">
-                    <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)]">DOM TRANSLATION TRANSCRIPT</span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">DOM TRANSLATION TRANSCRIPT</span>
                     {isStreaming && (
-                      <span className="flex items-center gap-1.5 text-[8px] font-mono text-white/50">
+                      <span className="flex items-center gap-1.5 text-[10px] font-mono text-white/50">
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
                         <span>Streaming...</span>
                       </span>
@@ -1173,7 +1175,7 @@ function App() {
                         transition={{ duration: 0.4 }}
                         className="border border-[var(--border)] p-4 bg-[var(--bg)] rounded-sm shadow-[0_5px_15px_rgba(0,0,0,0.03)] dark:shadow-[0_5px_15px_rgba(0,0,0,0.3)]"
                       >
-                        <span className="text-[8px] font-mono uppercase tracking-wider text-[var(--text-muted)] block mb-1.5 select-none">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] block mb-1.5 select-none">
                           {msg.role === 'user' ? 'USER REQUEST' : 'AI RESPONSE'}
                         </span>
                         <p className="text-xs text-[var(--text-main)] leading-relaxed font-mono whitespace-pre-wrap">
@@ -1187,7 +1189,7 @@ function App() {
                   </div>
                 </div>
 
-                <div className="pt-6 font-mono text-[9px] text-[var(--text-muted)] flex items-center gap-2 select-none">
+                <div className="pt-6 font-mono text-[10px] text-[var(--text-muted)] flex items-center gap-2 select-none">
                   <Terminal className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   <span>DOM Scraping Module: Active Scrapers Connected</span>
                 </div>
@@ -1196,7 +1198,7 @@ function App() {
               {/* Extracted JSON Output */}
               <div className="p-6 md:p-10 flex flex-col justify-between bg-[var(--bg-card)]/30">
                 <div>
-                  <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)] block mb-4 select-none">EXTRACTED STRUCTURAL CAPSULE (SYNCING)</span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] block mb-4 select-none">EXTRACTED STRUCTURAL CAPSULE (SYNCING)</span>
                   <motion.pre
                     key={selectedPlatform}
                     initial={{ opacity: 0, scale: 0.99 }}
@@ -1224,7 +1226,7 @@ function App() {
                   </motion.pre>
                 </div>
 
-                <div className="pt-6 font-mono text-[9px] text-[var(--text-muted)] flex items-center gap-2 select-none">
+                <div className="pt-6 font-mono text-[10px] text-[var(--text-muted)] flex items-center gap-2 select-none">
                   <Code className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   <span>Output Schema: local sync capsule structure</span>
                 </div>
@@ -1249,7 +1251,7 @@ function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div className="border border-[var(--border)] p-5 rounded-sm hover-glow transition-editorial">
-                    <span className="font-mono text-[9px] text-emerald-400 block mb-2 font-semibold">01 / REAL-TIME TOKEN PROGRESS</span>
+                    <span className="font-mono text-[10px] text-emerald-400 block mb-2 font-semibold">01 / REAL-TIME TOKEN PROGRESS</span>
                     <h4 className="font-editorial text-lg text-[var(--text-main)] mb-2">Circular Context Gauge</h4>
                     <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
                       Tracks active conversation size against the host model's limits (ChatGPT: 128k, Claude: 200k, Gemini: 1M) via a radial progress ring.
@@ -1257,7 +1259,7 @@ function App() {
                   </div>
 
                   <div className="border border-[var(--border)] p-5 rounded-sm hover-glow transition-editorial">
-                    <span className="font-mono text-[9px] text-blue-400 block mb-2 font-semibold">02 / CLAUDE METRIC MONITOR</span>
+                    <span className="font-mono text-[10px] text-blue-400 block mb-2 font-semibold">02 / CLAUDE METRIC MONITOR</span>
                     <h4 className="font-editorial text-lg text-[var(--text-main)] mb-2">Prompt Cache & Quotas</h4>
                     <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
                       Specifically intercepts and exposes Claude prompt cache window timers and remaining message quota percentages in real-time.
@@ -1265,7 +1267,7 @@ function App() {
                   </div>
 
                   <div className="border border-[var(--border)] p-5 rounded-sm hover-glow transition-editorial">
-                    <span className="font-mono text-[9px] text-amber-400 block mb-2 font-semibold">03 / CONGESTION ALERT ENGINE</span>
+                    <span className="font-mono text-[10px] text-amber-400 block mb-2 font-semibold">03 / CONGESTION ALERT ENGINE</span>
                     <h4 className="font-editorial text-lg text-[var(--text-main)] mb-2">Smart Archiving Prompts</h4>
                     <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
                       Warns you when a conversation is nearing 80% capacity, suggesting capsule creation to keep model response times fast.
@@ -1273,7 +1275,7 @@ function App() {
                   </div>
 
                   <div className="border border-[var(--border)] p-5 rounded-sm hover-glow transition-editorial">
-                    <span className="font-mono text-[9px] text-purple-400 block mb-2 font-semibold">04 / ZERO-RADIUS DESIGN</span>
+                    <span className="font-mono text-[10px] text-purple-400 block mb-2 font-semibold">04 / ZERO-RADIUS DESIGN</span>
                     <h4 className="font-editorial text-lg text-[var(--text-main)] mb-2">Monochrome Aesthetic</h4>
                     <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
                       Features a completely flat, sharp-cornered design styled to match the editorial aesthetics of modern code bases.
@@ -1290,9 +1292,9 @@ function App() {
                   <div className="border-b border-[var(--border)] pb-3 mb-3 flex items-center justify-between select-none">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 bg-red-500 rounded-none inline-block"></span>
-                      <span className="font-mono text-[9px] text-[var(--text-muted)] uppercase tracking-wider">Claude Chat Sandbox</span>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Claude Chat Sandbox</span>
                     </div>
-                    <span className="text-[8px] font-mono text-[var(--text-muted)]">c5d8a-9f2b</span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">c5d8a-9f2b</span>
                   </div>
 
                   {/* Chat messages canvas (simulated) */}
@@ -1358,14 +1360,14 @@ function App() {
                                 exit={{ opacity: 0 }}
                                 className="space-y-3"
                               >
-                                <div className="text-[9px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-2 mb-2">Select Context to Inject</div>
+                                <div className="text-[10px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-2 mb-2">Select Context to Inject</div>
                                 
                                 <button
                                   onClick={() => handleFloatInject('ContextOS Web App')}
                                   className="w-full text-left p-3 border border-[var(--border)] bg-[var(--bg-card)]/50 hover:bg-[var(--bg-hover)] transition-all flex flex-col rounded-none cursor-pointer"
                                 >
                                   <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">ContextOS Web App</span>
-                                  <span className="text-[8px] font-mono text-[var(--text-muted)] uppercase tracking-wider">React / Vite / Tailwind</span>
+                                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">React / Vite / Tailwind</span>
                                 </button>
                                 
                                 <button
@@ -1373,7 +1375,7 @@ function App() {
                                   className="w-full text-left p-3 border border-[var(--border)] bg-[var(--bg-card)]/50 hover:bg-[var(--bg-hover)] transition-all flex flex-col rounded-none cursor-pointer"
                                 >
                                   <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">Rust Web Audio Synth</span>
-                                  <span className="text-[8px] font-mono text-[var(--text-muted)] uppercase tracking-wider">Rust / WebAssembly</span>
+                                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">Rust / WebAssembly</span>
                                 </button>
                               </motion.div>
                             )}
@@ -1389,20 +1391,20 @@ function App() {
                               >
                                 {floatState === 'idle' && (
                                   <div className="py-2 text-center">
-                                    <div className="text-[9px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-2 mb-3 text-left">Extract from Claude</div>
+                                    <div className="text-[10px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-2 mb-3 text-left">Extract from Claude</div>
                                     <p className="text-[11px] text-[var(--text-muted)] mb-5 leading-relaxed text-left">
                                       Extract context from the current conversation and save it to your library.
                                     </p>
                                     <div className="flex flex-col gap-2">
                                       <button
                                         onClick={() => handleFloatExtract('normal')}
-                                        className="w-full py-2.5 text-[9px] font-mono uppercase tracking-wider text-[var(--bg)] bg-[var(--text-main)] hover:opacity-90 font-semibold cursor-pointer border border-[var(--text-main)]"
+                                        className="w-full py-2.5 text-[10px] font-mono uppercase tracking-wider text-[var(--bg)] bg-[var(--text-main)] hover:opacity-90 font-semibold cursor-pointer border border-[var(--text-main)]"
                                       >
                                         Extract Standard
                                       </button>
                                       <button
                                         onClick={() => handleFloatExtract('deep')}
-                                        className="w-full py-2.5 text-[9px] font-mono uppercase tracking-wider text-[var(--text-main)] bg-transparent border border-[var(--border)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                        className="w-full py-2.5 text-[10px] font-mono uppercase tracking-wider text-[var(--text-main)] bg-transparent border border-[var(--border)] hover:bg-[var(--bg-hover)] cursor-pointer"
                                       >
                                         Extract Deep Detail
                                       </button>
@@ -1423,7 +1425,7 @@ function App() {
                                     animate={{ opacity: 1, scale: 1 }}
                                     className="space-y-3 text-left"
                                   >
-                                    <div className="text-[9px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-1.5 flex justify-between">
+                                    <div className="text-[10px] font-mono uppercase text-[var(--text-muted)] tracking-wider border-b border-[var(--border)] pb-1.5 flex justify-between">
                                       <span>Extraction Complete</span>
                                       <span className="text-green-400 font-semibold">SUCCESS</span>
                                     </div>
@@ -1447,7 +1449,7 @@ function App() {
                                     <div className="pt-2">
                                       <button
                                         onClick={handleFloatSave}
-                                        className="w-full py-2.5 text-[9px] font-mono uppercase tracking-wider text-[var(--bg)] bg-[var(--text-main)] hover:opacity-90 font-semibold cursor-pointer border border-[var(--text-main)]"
+                                        className="w-full py-2.5 text-[10px] font-mono uppercase tracking-wider text-[var(--bg)] bg-[var(--text-main)] hover:opacity-90 font-semibold cursor-pointer border border-[var(--text-main)]"
                                       >
                                         Save to Library
                                       </button>
@@ -1470,18 +1472,18 @@ function App() {
 
                         {/* Quota & Caching metrics panel */}
                         <div className="p-4 border-t border-[var(--border)] bg-[var(--bg-card)]/80 text-[10px]">
-                          <div className="font-mono text-[9px] text-[var(--text-muted)] uppercase tracking-wider mb-2 font-semibold">Claude Message Quota</div>
-                          <div className="flex justify-between font-medium mb-1.5 font-mono text-[9px] text-[var(--text-muted)]">
+                          <div className="font-mono text-[10px] text-[var(--text-muted)] uppercase tracking-wider mb-2 font-semibold">Claude Message Quota</div>
+                          <div className="flex justify-between font-medium mb-1.5 font-mono text-[10px] text-[var(--text-muted)]">
                             <span>Remaining Quota:</span>
                             <span>85% Left</span>
                           </div>
                           <div className="w-full h-1 bg-[var(--border)] mb-3 overflow-hidden rounded-none">
                             <div className="w-[85%] h-full bg-[var(--text-main)]"></div>
                           </div>
-                          <div className="flex justify-between text-[8px] font-mono text-[var(--text-muted)] mb-2">
+                          <div className="flex justify-between text-[10px] font-mono text-[var(--text-muted)] mb-2">
                             <span>Resets in 4h 12m</span>
                           </div>
-                          <div className="border-t border-[var(--border)] pt-2.5 flex justify-between items-center text-[9px] font-mono">
+                          <div className="border-t border-[var(--border)] pt-2.5 flex justify-between items-center text-[10px] font-mono">
                             <span className="text-[var(--text-muted)] font-semibold">PROMPT CACHE:</span>
                             <span className="text-green-400 font-bold">Active (2:45)</span>
                           </div>
@@ -1633,7 +1635,7 @@ function App() {
                   <span className="font-mono text-2xl font-light text-[var(--text-muted)] block mb-4">01.</span>
                   <h4 className="text-xs uppercase tracking-wider font-semibold mb-2 text-[var(--text-main)]">Download ZIP</h4>
                   <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                    Click the download CTA button on the top header of this page to download <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[9px]">contextos.zip</code>.
+                    Click the download CTA button on the top header of this page to download <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[10px]">contextos.zip</code>.
                   </p>
                 </div>
                 <div className="pt-6">
@@ -1653,7 +1655,7 @@ function App() {
                   <span className="font-mono text-2xl font-light text-[var(--text-muted)] block mb-4">02.</span>
                   <h4 className="text-xs uppercase tracking-wider font-semibold mb-2 text-[var(--text-main)]">Extract Archive</h4>
                   <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                    Locate the zip on your device and extract its contents into a dedicated folder (e.g., <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[9px]">/contextos-extension/</code>).
+                    Locate the zip on your device and extract its contents into a dedicated folder (e.g., <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[10px]">/contextos-extension/</code>).
                   </p>
                 </div>
               </motion.div>
@@ -1667,7 +1669,7 @@ function App() {
                   <span className="font-mono text-2xl font-light text-[var(--text-muted)] block mb-4">03.</span>
                   <h4 className="text-xs uppercase tracking-wider font-semibold mb-2 text-[var(--text-main)]">Open Extensions</h4>
                   <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                    Open Google Chrome and navigate to the extension portal by typing <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[9px]">chrome://extensions/</code> in the URL.
+                    Open Google Chrome and navigate to the extension portal by typing <code className="text-[var(--text-main)] bg-[var(--bg-hover)] px-1.5 py-0.5 border border-[var(--border)] rounded-sm text-[10px]">chrome://extensions/</code> in the URL.
                   </p>
                 </div>
               </motion.div>
@@ -1698,7 +1700,7 @@ function App() {
                     Click the <strong className="text-[var(--text-main)] font-medium">Load unpacked</strong> button in the top left, and select the extracted extension folder root.
                   </p>
                 </div>
-                <div className="pt-6 font-mono text-[9px] text-[var(--text-muted)] flex items-center gap-1.5 select-none">
+                <div className="pt-6 font-mono text-[10px] text-[var(--text-muted)] flex items-center gap-1.5 select-none">
                   <Globe className="w-3.5 h-3.5 text-green-500 animate-pulse" />
                   <span>Extension synced successfully</span>
                 </div>
