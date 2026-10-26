@@ -20,9 +20,11 @@ import {
   Play,
   Sun,
   Moon,
+  Menu,
   AlertTriangle
 } from 'lucide-react';
 import DownloadCta from './DownloadCta.jsx';
+import { HowItWorks, WhatsNew, FreeKeyGuide, Faq } from './Sections.jsx';
 import { VERSION, ZIP_SIZE, REPO_URL, CHANGELOG_URL, ISSUES_URL, PERMISSIONS, CHAT_SITES } from './siteInfo.js';
 
 // Feedback goes to a FormSubmit alias when VITE_FEEDBACK_ENDPOINT is set
@@ -124,6 +126,7 @@ function App() {
   // Custom Alert State
   const [customAlert, setCustomAlert] = useState(null);
 
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedPlatform, setSelectedPlatform] = useState('claude');
   const [simulatorTab, setSimulatorTab] = useState('extract'); // 'extract' | 'contexts'
   const [extractionState, setExtractionState] = useState('idle'); // 'idle' | 'loading' | 'result' | 'saved'
@@ -467,14 +470,26 @@ function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3 md:gap-6">
             <nav className="hidden md:flex items-center gap-8 text-xs uppercase tracking-wider text-[var(--text-muted)] font-medium select-none">
               <a href="#simulator" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Simulator</a>
               <a href="#features" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Features</a>
               <a href="/models" className="hover:text-[var(--text-main)] transition-colors transition-editorial">AI Models</a>
-              <a href="#install" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Install Guide</a>
+              <a href="#install" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Install</a>
+              <a href="#faq" className="hover:text-[var(--text-main)] transition-colors transition-editorial">FAQ</a>
               <a href="#feedback" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Feedback</a>
             </nav>
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(open => !open)}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav"
+              aria-label="Menu"
+              className="md:hidden border border-[var(--border)] p-2 text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            >
+              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
 
             {/* Theme Toggle Button */}
             <motion.button
@@ -491,8 +506,15 @@ function App() {
               )}
             </motion.button>
 
-<DownloadCta compact label="Download ZIP" />
+<div className="hidden sm:block"><DownloadCta compact label="Download ZIP" /></div>
           </div>
+          {mobileNavOpen && (
+            <nav id="mobile-nav" className="md:hidden absolute left-0 right-0 top-full bg-[var(--bg)] border-b border-[var(--border)] flex flex-col text-sm uppercase tracking-wider text-[var(--text-muted)]">
+              {[['#how-it-works', 'How it works'], ['#simulator', 'Simulator'], ['#features', 'Features'], ['/models', 'AI models'], ['#free-key', 'Free API key'], ['#install', 'Install'], ['#faq', 'FAQ'], ['#feedback', 'Feedback']].map(([href, text]) => (
+                <a key={href} href={href} onClick={() => setMobileNavOpen(false)} className="px-6 py-4 border-t border-[var(--border)] hover:text-[var(--text-main)]">{text}</a>
+              ))}
+            </nav>
+          )}
         </header>
 
         {/* HERO SECTION */}
@@ -516,7 +538,7 @@ function App() {
                 className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6"
               >
                 <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full inline-block animate-pulse"></span>
-                <span>[01/07] Scraper Simulator</span>
+                <span>[01/11] Scraper Simulator</span>
               </motion.div>
 
               <motion.h1
@@ -1112,13 +1134,15 @@ function App() {
 
           </section>
 
+          <HowItWorks number="[02/11]" />
+
           {/* SIMULATED WORKSPACE DETAILED CODE TRANSCRIPT PANEL (Awwwards Style) */}
           <section id="core-engine" className="border-b border-[var(--border)] grid grid-cols-1 lg:grid-cols-12 relative">
 
             {/* Left box (Platform details & info) */}
             <div className="lg:col-span-4 p-6 md:p-12 lg:p-16 border-r border-[var(--border)] flex flex-col justify-between relative z-20">
               <div>
-                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[02/07] Core Engine</span>
+                <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[03/11] Core Engine</span>
                 <h2 className="text-3xl font-editorial font-light tracking-tight mb-6">
                   Intelligent <br />
                   Multi-platform Parsing
@@ -1237,7 +1261,7 @@ function App() {
 
           {/* FLOATING UI & TOKEN TRACKING SECTION */}
           <section className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative bg-[var(--bg-card)]/10">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[03/07] Floating UI & Token Tracking</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[04/11] Floating UI & Token Tracking</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               In-Context Intelligence
             </h2>
@@ -1538,7 +1562,7 @@ function App() {
 
           {/* GRID DETAILS PANEL */}
           <section id="features" className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[04/07] Feature Matrix</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[05/11] Feature Matrix</span>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
               <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
@@ -1602,24 +1626,28 @@ function App() {
             </div>
           </section>
 
+          <WhatsNew number="[06/11]" />
+
           {/* MODEL DIRECTORY SECTION */}
           <section className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10 text-center flex flex-col items-center">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[05/07] Model Database</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block">[07/11] Model Guide</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-6 text-[var(--text-main)] select-none">
-              Model Compatibility & Benchmark Index
+              Which AI model should you use?
             </h2>
             <p className="text-xs md:text-sm text-[var(--text-muted)] leading-relaxed max-w-2xl mb-8">
-              Analyze extraction latency, schema compliance, and token efficiencies across 15+ popular provider configurations (Gemini, Claude, GPT, Ollama).
+              Which provider and model to use, the exact model ID to paste into Settings, and which options are free.
             </p>
             <a href="/models" className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] border border-[var(--border)] px-5 py-3 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)] transition-all duration-200">
-              Launch Full Benchmark Registry — 15 Models Analysed
+              Open the model guide
               <ArrowRight className="w-3.5 h-3.5" />
             </a>
           </section>
 
+          <FreeKeyGuide number="[08/11]" />
+
           {/* INSTALLATION GUIDE SECTION */}
           <section id="install" className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[06/07] Setup Pipeline</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[09/11] Install</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               Chrome Unpacked Installation Guide
             </h2>
@@ -1707,11 +1735,25 @@ function App() {
               </motion.div>
 
             </div>
+
+            <div className="max-w-6xl mx-auto mt-8 border border-[var(--border)] p-6 md:p-8 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+              <div>
+                <h3 className="font-editorial text-2xl font-light text-[var(--text-main)] mb-2">Updating to a new version</h3>
+                <p className="text-sm text-[var(--text-muted)] leading-relaxed">Your saved contexts and settings are kept.</p>
+              </div>
+              <ol className="md:col-span-2 space-y-2 text-sm text-[var(--text-muted)] leading-relaxed list-decimal pl-5">
+                <li>Download the new <code className="font-mono text-[12px] text-[var(--text-main)]">contextos.zip</code> and extract it over your existing ContextOS folder (replace the files).</li>
+                <li>Open <code className="font-mono text-[12px] text-[var(--text-main)]">chrome://extensions</code> and click the reload <strong className="text-[var(--text-main)]">↻</strong> button on ContextOS.</li>
+                <li>Refresh any Claude, ChatGPT, Gemini or DeepSeek tabs that were already open.</li>
+              </ol>
+            </div>
           </section>
+
+          <Faq number="[10/11]" />
 
           {/* FEEDBACK CHANNEL SECTION */}
           <section id="feedback" className="p-6 md:p-12 lg:p-16 border-b border-[var(--border)] relative bg-[var(--bg-card)]/10">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[07/07] Feedback Channel</span>
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[11/11] Feedback</span>
             <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
               Direct Feedback Pipeline
             </h2>
