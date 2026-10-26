@@ -1,16 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadBackground, jsonResponse, chatResponse } from '../helpers/load.mjs';
+import { loadBackground, jsonResponse, chatResponse, configureProvider } from '../helpers/load.mjs';
 import { createStorage } from '../helpers/chrome-stub.mjs';
 
 async function setup(provider, config, fetch) {
   const bg = loadBackground({ fetch });
   await configureProvider(bg, provider, config);
   return bg;
-}
-
-export async function configureProvider(bg, provider, config) {
-  await bg.storage.local.set({ contextos_active_provider: provider, contextos_provider_keys: { [provider]: config } });
 }
 
 test('normalizeCapsule coerces model output to the schema', () => {
@@ -89,13 +85,13 @@ test('Azure embeddings use the embedding deployment, and are skipped without one
     calls.push(url);
     return jsonResponse({ data: [{ embedding: [0.1, 0.2] }] });
   });
-  let r = await bg.send({ action: 'generateEmbedding', text: 'hi' });
-  assert.equal(r.success, false);
+  const embed = bg.raw('callEmbeddingLLM');
+  assert.equal(await embed('hi'), null);
   assert.equal(calls.length, 0);
 
   await configureProvider(bg, 'azure', { apiKey: 'k', endpoint: 'https://x.openai.azure.com/', deployment: 'gpt-chat', embeddingDeployment: 'emb' });
-  r = await bg.send({ action: 'generateEmbedding', text: 'hi' });
-  assert.equal(r.success, true);
+  const result = await embed('hi');
+  assert.equal(result.model, 'azure:emb');
   assert.equal(calls[0], 'https://x.openai.azure.com/openai/deployments/emb/embeddings?api-version=2024-10-21');
 });
 

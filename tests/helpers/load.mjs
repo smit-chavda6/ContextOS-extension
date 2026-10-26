@@ -22,6 +22,13 @@ export function chatResponse(content, usage = { prompt_tokens: 10, completion_to
   return jsonResponse({ choices: [{ message: { content } }], usage });
 }
 
+// Sets the active provider and its saved config (keys live in the secure store)
+export async function configureProvider(bg, provider, config) {
+  await bg.storage.local.set({ contextos_active_provider: provider });
+  const keys = bg.secure.get('provider_keys') || {};
+  bg.secure.set('provider_keys', { ...keys, [provider]: config });
+}
+
 export function loadBackground({ storage = createStorage(), fetch = async () => jsonResponse({}, 500) } = {}) {
   let listener;
   const ctx = {

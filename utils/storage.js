@@ -8,9 +8,10 @@ async function getAllCapsules() {
   });
 }
 
-// Writes go through the background worker, which serializes them so
-// concurrent saves/deletes/renames can't overwrite each other.
-function sendCapsuleMessage(message, fallbackError) {
+// Capsule writes go through the background worker, which serializes them so
+// concurrent saves/deletes/renames can't overwrite each other. Settings and
+// API keys also live behind it (extension-only storage).
+function sendBackgroundMessage(message, fallbackError = 'Request failed') {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(message, (response) => {
       if (chrome.runtime.lastError) {
@@ -25,15 +26,15 @@ function sendCapsuleMessage(message, fallbackError) {
 }
 
 async function saveCapsule(capsule) {
-  const response = await sendCapsuleMessage({ action: 'saveCapsule', capsule }, 'Failed to save capsule');
+  const response = await sendBackgroundMessage({ action: 'saveCapsule', capsule }, 'Failed to save capsule');
   return response.capsule;
 }
 
 async function deleteCapsule(id) {
-  await sendCapsuleMessage({ action: 'deleteCapsule', id }, 'Failed to delete capsule');
+  await sendBackgroundMessage({ action: 'deleteCapsule', id }, 'Failed to delete capsule');
 }
 
 async function updateCapsule(id, changes) {
-  const response = await sendCapsuleMessage({ action: 'updateCapsule', id, changes }, 'Failed to update capsule');
+  const response = await sendBackgroundMessage({ action: 'updateCapsule', id, changes }, 'Failed to update capsule');
   return response.capsule;
 }

@@ -124,9 +124,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   const ALL_FIELDS = ['key', 'model', 'endpoint', 'azure-deployment', 'azure-embedding', 'azure-version'];
 
-  // Unsaved edits live here instead of in contextos_provider_keys, so a
-  // half-typed or unverified key never becomes the active configuration.
-  const DRAFT_KEY = 'contextos_settings_draft';
+  // Saved keys as last loaded from the background worker
+  let cachedProviderKeys = {};
 
   const providerSelect = document.getElementById('settings-provider');
   const keyInput = document.getElementById('settings-key');
@@ -174,8 +173,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (azureVersionInput) azureVersionInput.value = c.apiVersion || defaults.apiVersion || '';
   }
 
+  // Unsaved edits are kept as a draft, separate from the saved keys, so a
+  // half-typed or unverified key never becomes the active configuration.
+  let draftTimer = null;
   function saveDraft() {
-    chrome.storage.local.set({ [DRAFT_KEY]: { provider: providerSelect.value, config: readConfigFromInputs() } });
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      sendBackgroundMessage({ action: 'saveSettingsDraft', draft: { provider: providerSelect.value, config: readConfigFromInputs() } })
+        .catch(err => console.error('Saving settings draft failed', err));
+    }, 250);
   }
 
   // Settings View helpers
@@ -199,22 +205,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function saveProviderConfig(provider, config) {
-    chrome.storage.local.get(['contextos_provider_keys'], (res) => {
-      const providerKeys = res.contextos_provider_keys || {};
-      providerKeys[provider] = config;
-
-      chrome.storage.local.set({
-        contextos_active_provider: provider,
-        contextos_provider_keys: providerKeys
-      }, () => {
-        chrome.storage.local.remove(DRAFT_KEY);
-        setTimeout(() => {
-          if (statusEl) statusEl.classList.add('hidden');
-          refreshSettingsUI(provider, providerKeys);
-        }, 1000);
-      });
-    });
+  async function saveProviderConfig(provider, config) {
+    clearTimeout(draftTimer);
+    try {
+      const { providerKeys } = await sendBackgroundMessage({ action: 'saveProviderConfig', provider, config }, 'Failed to save settings');
+      cachedProviderKeys = providerKeys;
+      setTimeout(() => {
+        if (statusEl) statusEl.classList.add('hidden');
+        refreshSettingsUI(provider, providerKeys);
+      }, 1000);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = err.message;
+        statusEl.style.color = 'var(--danger)';
+        statusEl.classList.remove('hidden');
+      }
+    }
   }
 
   if (btnEditSettings) {
@@ -249,11 +255,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (providerSelect && saveBtn) {
     // Load saved configuration, then any unsaved draft on top of it
-    chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys', DRAFT_KEY], (res) => {
-      let activeProvider = res.contextos_active_provider || 'openai';
-      if (activeProvider === 'default') activeProvider = 'openai';
-      const providerKeys = res.contextos_provider_keys || {};
-      const draft = res[DRAFT_KEY];
+    sendBackgroundMessage({ action: 'getSettings' }, 'Failed to load settings').then(({ activeProvider, providerKeys, draft }) => {
+      cachedProviderKeys = providerKeys;
 
       if (draft && providerFields[draft.provider]) {
         providerSelect.value = draft.provider;
@@ -272,27 +275,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!isProviderConfigured(activeProvider, providerKeys)) {
         switchTab('settings');
       }
-    });
+    }).catch(err => alert(err.message));
 
     providerSelect.addEventListener('change', (e) => {
       const provider = e.target.value;
       updateSettingsFieldsVisibility(provider);
 
-      chrome.storage.local.get(['contextos_provider_keys'], (res) => {
-        const providerKeys = res.contextos_provider_keys || {};
-        fillInputs(provider, providerKeys[provider]);
+      const providerKeys = cachedProviderKeys;
+      fillInputs(provider, providerKeys[provider]);
 
-        // A provider that was already saved becomes active again right away;
-        // an unconfigured one only becomes active once it's verified/saved.
-        if (isProviderConfigured(provider, providerKeys)) {
-          chrome.storage.local.remove(DRAFT_KEY);
-          chrome.storage.local.set({ contextos_active_provider: provider }, () => {
-            refreshSettingsUI(provider, providerKeys);
-          });
-        } else {
-          saveDraft();
-        }
-      });
+      // A provider that was already saved becomes active again right away;
+      // an unconfigured one only becomes active once it's verified/saved.
+      if (isProviderConfigured(provider, providerKeys)) {
+        clearTimeout(draftTimer);
+        sendBackgroundMessage({ action: 'setActiveProvider', provider })
+          .then(() => refreshSettingsUI(provider, providerKeys))
+          .catch(err => alert(err.message));
+      } else {
+        saveDraft();
+      }
     });
 
     // Keep typed values across popup close, without activating them
@@ -369,100 +370,61 @@ function switchTab(tabId) {
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
     if (tab.dataset.tab !== 'settings') {
-      chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys'], (res) => {
-        const activeProvider = res.contextos_active_provider || 'openai';
-        const providerKeys = res.contextos_provider_keys || {};
+      sendBackgroundMessage({ action: 'getSettings' }).then(({ activeProvider, providerKeys }) => {
         if (!isProviderConfigured(activeProvider, providerKeys)) {
           alert("Please configure and verify your API settings first.");
           switchTab('settings');
         } else {
           switchTab(tab.dataset.tab);
         }
-      });
+      }).catch(err => alert(err.message));
     } else {
       switchTab(tab.dataset.tab);
     }
   });
 });
 
-function cosineSimilarity(vecA, vecB) {
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < vecA.length; i++) {
-    dotProduct += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
 let searchTimeout = null;
+let searchSeq = 0;
 document.getElementById('search-contexts').addEventListener('input', (e) => {
-  const query = e.target.value.trim().toLowerCase();
-  
+  const query = e.target.value.trim();
+
   if (searchTimeout) clearTimeout(searchTimeout);
-  
+
   if (!query) {
-    document.querySelectorAll('.capsule-item').forEach(el => {
-      el.style.display = 'block';
-    });
     // Re-sort by date if query cleared
     loadContextsList();
     return;
   }
 
-  // Fast initial text search
+  // Instant text filter while the ranked search runs
+  const lower = query.toLowerCase();
   document.querySelectorAll('.capsule-item').forEach(el => {
-    const text = el.innerText.toLowerCase();
-    el.style.display = text.includes(query) ? 'block' : 'none';
+    el.style.display = el.innerText.toLowerCase().includes(lower) ? 'block' : 'none';
   });
 
-  // Debounced Semantic Search
+  // Debounced ranked search (keyword + semantic when the provider supports embeddings)
+  const seq = ++searchSeq;
   searchTimeout = setTimeout(async () => {
     try {
-      const res = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ action: 'generateEmbedding', text: query }, resolve);
-      });
-      
-      if (res && res.success && res.embedding) {
-        const queryEmbedding = res.embedding;
-        const capsules = await getAllCapsules();
-        
-        const scores = capsules.map(c => {
-          let score = 0;
-          if (c.embedding && c.embedding.length > 0) {
-            score = cosineSimilarity(queryEmbedding, c.embedding);
-          } else {
-            const text = (c.projectName + ' ' + (c.summary||'')).toLowerCase();
-            score = text.includes(query) ? 0.3 : 0;
-          }
-          return { id: c.id, score };
-        });
+      const { results } = await sendBackgroundMessage({ action: 'searchCapsules', query }, 'Search failed');
+      if (seq !== searchSeq) return; // a newer query is in flight
 
-        const threshold = 0.25; 
-        const validScores = scores.filter(s => s.score > threshold).sort((a,b) => b.score - a.score);
-        
-        const list = document.getElementById('contexts-list');
-        const items = Array.from(list.querySelectorAll('.capsule-item'));
-        
-        items.forEach(el => el.style.display = 'none');
-        
-        validScores.forEach(s => {
-          const el = items.find(i => i.dataset.id === s.id);
-          if (el) {
-            el.style.display = 'block';
-            list.appendChild(el);
-          }
-        });
-        
-        document.getElementById('contexts-empty').classList.toggle('hidden', validScores.length > 0);
-      }
+      const list = document.getElementById('contexts-list');
+      const items = Array.from(list.querySelectorAll('.capsule-item'));
+      items.forEach(el => { el.style.display = 'none'; });
+      results.forEach(r => {
+        const el = items.find(i => i.dataset.id === r.id);
+        if (el) {
+          el.style.display = 'block';
+          list.appendChild(el);
+        }
+      });
+      document.getElementById('contexts-empty').classList.toggle('hidden', results.length > 0);
     } catch (err) {
-      console.error('Semantic search failed', err);
+      console.error('Search failed', err);
     }
-  }, 500);
+  }, 400);
 });
 
 document.getElementById('btn-extract').addEventListener('click', () => extractContext('normal'));

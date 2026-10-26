@@ -1,4 +1,4 @@
-importScripts('/utils/defaults.js');
+importScripts('/utils/defaults.js', '/utils/secure-store.js');
 
 const NORMAL_PROMPT = `You are a context extraction system. Read this AI conversation and extract structured context.
 
@@ -330,21 +330,56 @@ const VERIFY_PARAMS = {
   custom: { max_tokens: 5 }
 };
 
+// Secrets and embeddings live in the extension-origin IndexedDB
+// (utils/secure-store.js), not chrome.storage.local, which content
+// scripts on the chat sites can read.
+const PROVIDER_KEYS_ID = 'provider_keys';
+const SETTINGS_DRAFT_ID = 'settings_draft';
+const EMBEDDING_PREFIX = 'embedding:';
+
+// One-time move of API keys, the settings draft and capsule embeddings
+// out of chrome.storage.local. Safe to run repeatedly.
+async function migrateLegacyStorage() {
+  const legacy = await chrome.storage.local.get(['contextos_provider_keys', 'contextos_settings_draft', STORAGE_KEY]);
+
+  if (legacy.contextos_provider_keys) {
+    const current = (await secureGet(PROVIDER_KEYS_ID)) || {};
+    await secureSet(PROVIDER_KEYS_ID, { ...legacy.contextos_provider_keys, ...current });
+  }
+  if (legacy.contextos_settings_draft) {
+    await secureSet(SETTINGS_DRAFT_ID, legacy.contextos_settings_draft);
+  }
+  await chrome.storage.local.remove(['contextos_provider_keys', 'contextos_settings_draft']);
+
+  // Copy embeddings first, then strip them, so a crash in between loses nothing.
+  const withEmbeddings = (legacy[STORAGE_KEY] || []).filter(c => Array.isArray(c.embedding));
+  for (const c of withEmbeddings) {
+    // Which model produced these wasn't recorded; matched by dimension.
+    await secureSet(EMBEDDING_PREFIX + c.id, { model: null, vector: c.embedding });
+  }
+  if (withEmbeddings.length > 0) {
+    await mutateCapsules(capsules => {
+      capsules.forEach(c => { delete c.embedding; });
+    });
+  }
+}
+
+const storageReady = migrateLegacyStorage().catch(err => console.error('Storage migration failed:', err));
+
+async function getProviderKeys() {
+  await storageReady;
+  return (await secureGet(PROVIDER_KEYS_ID)) || {};
+}
+
+async function getActiveProviderConfig() {
+  const activeProvider = await getActiveProvider();
+  const keys = await getProviderKeys();
+  return { activeProvider, providerConfig: keys[activeProvider] };
+}
+
 // Unified callLLM function supporting all active providers
 async function callLLM(messages, maxTokens = 4000) {
-  const config = await new Promise((resolve) => {
-    chrome.storage.local.get([
-      'contextos_active_provider',
-      'contextos_provider_keys'
-    ], (result) => {
-      resolve(result);
-    });
-  });
-
-  const activeProvider = config.contextos_active_provider || 'openai';
-  const keys = config.contextos_provider_keys || {};
-
-  const providerConfig = keys[activeProvider];
+  const { activeProvider, providerConfig } = await getActiveProviderConfig();
   if (!providerConfig) {
     throw new Error(`Configuration for ${activeProvider} is missing. Please configure it in Settings.`);
   }
@@ -357,18 +392,11 @@ async function callLLM(messages, maxTokens = 4000) {
   return requestProvider(activeProvider, providerConfig, messages, buildCallParams(activeProvider, maxTokens), 'call');
 }
 
-// Dynamic embedding generation
+// Returns { model, vector } or null when the active provider has no
+// embedding support. `model` identifies the vector space so vectors from
+// different models are never compared.
 async function callEmbeddingLLM(text) {
-  const config = await new Promise((resolve) => {
-    chrome.storage.local.get([
-      'contextos_active_provider',
-      'contextos_provider_keys'
-    ], resolve);
-  });
-
-  const activeProvider = config.contextos_active_provider || 'default';
-  const keys = config.contextos_provider_keys || {};
-  const providerConfig = keys[activeProvider];
+  const { activeProvider, providerConfig } = await getActiveProviderConfig();
 
   if (activeProvider === 'openai' && providerConfig?.apiKey) {
     const data = await fetchJson('https://api.openai.com/v1/embeddings', {
@@ -382,7 +410,7 @@ async function callEmbeddingLLM(text) {
         input: text
       })
     }, 'OpenAI embedding', REQUEST_TIMEOUT_MS.embed);
-    return data.data[0].embedding;
+    return { model: 'openai:text-embedding-3-small', vector: data.data[0].embedding };
   }
 
   // Needs its own deployment: the chat deployment can't serve embeddings.
@@ -399,10 +427,75 @@ async function callEmbeddingLLM(text) {
         input: text
       })
     }, 'Azure embedding', REQUEST_TIMEOUT_MS.embed);
-    return data.data[0].embedding;
+    return { model: `azure:${providerConfig.embeddingDeployment}`, vector: data.data[0].embedding };
   }
 
   return null;
+}
+
+function cosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || a.length === 0) return 0;
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+function embeddingsComparable(stored, query) {
+  if (!stored || !Array.isArray(stored.vector)) return false;
+  if (stored.model) return stored.model === query.model;
+  return stored.vector.length === query.vector.length; // legacy, model unknown
+}
+
+// 1 = name match, 0.8 = phrase in content, 0.6 = all words present.
+function keywordScore(capsule, query) {
+  const q = query.toLowerCase().trim();
+  if (!q) return 0;
+  const name = (capsule.projectName || '').toLowerCase();
+  if (name.includes(q)) return 1;
+  const body = [
+    capsule.summary, capsule.platform,
+    ...(capsule.techStack || []), ...(capsule.goals || []),
+    ...(capsule.decisions || []), ...(capsule.constraints || [])
+  ].filter(Boolean).join(' ').toLowerCase();
+  if (body.includes(q)) return 0.8;
+  const words = q.split(/\s+/).filter(w => w.length > 1);
+  const all = `${name} ${body}`;
+  if (words.length > 0 && words.every(w => all.includes(w))) return 0.6;
+  return 0;
+}
+
+const SEARCH_MIN_SCORE = 0.25;
+
+// Keyword matches always count; semantic similarity can only raise a
+// capsule's score, so an exact name match is never hidden.
+async function searchCapsules(query) {
+  const { [STORAGE_KEY]: capsules = [] } = await chrome.storage.local.get(STORAGE_KEY);
+
+  let queryEmbedding = null;
+  try {
+    queryEmbedding = await callEmbeddingLLM(query);
+  } catch (err) {
+    console.warn('Query embedding failed; keyword search only:', err);
+  }
+  const embeddings = queryEmbedding ? await secureGetByPrefix(EMBEDDING_PREFIX) : {};
+
+  const results = capsules.map(c => {
+    let score = keywordScore(c, query);
+    const stored = embeddings[EMBEDDING_PREFIX + c.id];
+    if (queryEmbedding && embeddingsComparable(stored, queryEmbedding)) {
+      score = Math.max(score, cosineSimilarity(stored.vector, queryEmbedding.vector));
+    }
+    return { id: c.id, score };
+  })
+    .filter(r => r.score >= SEARCH_MIN_SCORE)
+    .sort((a, b) => b.score - a.score);
+
+  return { results, semantic: !!queryEmbedding };
 }
 
 async function verifyLLM(provider, providerConfig) {
@@ -432,7 +525,7 @@ const MAX_CHUNKS = 6;
 
 async function getActiveProvider() {
   const { contextos_active_provider } = await chrome.storage.local.get('contextos_active_provider');
-  return contextos_active_provider || 'openai';
+  return contextos_active_provider && contextos_active_provider !== 'default' ? contextos_active_provider : 'openai';
 }
 
 // Splits on message boundaries; a single message longer than the limit is
@@ -645,18 +738,39 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  if (request.action === 'generateEmbedding') {
-    callEmbeddingLLM(request.text)
-      .then(embedding => {
-        if (!embedding) {
-          sendResponse({ success: false, error: 'Embedding could not be generated' });
-        } else {
-          sendResponse({ success: true, embedding });
-        }
-      })
-      .catch(err => sendResponse({ success: false, error: err.message }));
+  if (request.action === 'getSettings') {
+    return respondWith((async () => ({
+      activeProvider: await getActiveProvider(),
+      providerKeys: await getProviderKeys(),
+      draft: (await secureGet(SETTINGS_DRAFT_ID)) || null
+    }))(), sendResponse);
+  }
 
-    return true;
+  if (request.action === 'saveProviderConfig') {
+    return respondWith((async () => {
+      const keys = await getProviderKeys();
+      keys[request.provider] = request.config;
+      await secureSet(PROVIDER_KEYS_ID, keys);
+      await secureDelete(SETTINGS_DRAFT_ID);
+      await chrome.storage.local.set({ contextos_active_provider: request.provider });
+      return { providerKeys: keys };
+    })(), sendResponse);
+  }
+
+  if (request.action === 'setActiveProvider') {
+    return respondWith((async () => {
+      await secureDelete(SETTINGS_DRAFT_ID);
+      await chrome.storage.local.set({ contextos_active_provider: request.provider });
+      return {};
+    })(), sendResponse);
+  }
+
+  if (request.action === 'saveSettingsDraft') {
+    return respondWith(storageReady.then(() => secureSet(SETTINGS_DRAFT_ID, request.draft)).then(() => ({})), sendResponse);
+  }
+
+  if (request.action === 'searchCapsules') {
+    return respondWith(searchCapsules(String(request.query || '')), sendResponse);
   }
 
   if (request.action === 'saveCapsule') {
@@ -690,10 +804,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         updatedAt: now,
         platform: capsuleData.platform,
         projectName: data.projectName || capsuleData.projectName || 'Unnamed project',
-        embedding,
         sourceUrl: capsuleData.sourceUrl || ''
       };
       await mutateCapsules(capsules => { capsules.push(newCapsule); });
+      if (embedding) await secureSet(EMBEDDING_PREFIX + newCapsule.id, embedding);
       return { capsule: newCapsule };
     })(), sendResponse);
   }
@@ -703,6 +817,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       const idx = capsules.findIndex(c => c.id === request.id);
       if (idx !== -1) capsules.splice(idx, 1);
       return {};
+    }).then(async (value) => {
+      await secureDelete(EMBEDDING_PREFIX + request.id);
+      return value;
     }), sendResponse);
   }
 
