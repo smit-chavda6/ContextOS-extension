@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
+import DownloadCta from './DownloadCta.jsx';
+import { DEFAULT_MODELS, VERSION } from './siteInfo.js';
 import {
   Search,
   Check,
@@ -15,35 +17,65 @@ import {
   AlertTriangle,
   Cpu,
   Sun,
-  Moon,
-  Terminal,
-  ArrowRight,
-  Download,
-  Layers,
-  Shield,
-  DollarSign,
-  Clock
+  Moon
 } from 'lucide-react';
 
+// Model IDs marked as defaults come from the extension (utils/defaults.js).
+// Notes describe how ContextOS calls each API and what was verified in
+// testing; no prices or speed claims, which change too often to keep right.
+const D = DEFAULT_MODELS;
 const MODELS = [
-  { id: 'gpt-4o', provider: 'OpenAI', name: 'GPT-4o', rating: 'excellent', speed: 'Fast (~3s)', cost: '$2.50 / $10 per 1M', jsonMode: true, contextWindow: '128K tokens', pros: ['Native JSON mode — zero preamble risk', 'Excellent instruction-following', 'Fastest flagship from OpenAI', 'Vision capability'], cons: ['Higher cost than mini variants', 'Overkill for simple extractions'], contextosVerdict: 'Top pick for deep-detail extractions. Best accuracy on complex multi-field capsules.', recommended: true, url: 'https://platform.openai.com/docs/models/gpt-4o' },
-  { id: 'gpt-4o-mini', provider: 'OpenAI', name: 'GPT-4o mini', rating: 'excellent', speed: 'Very Fast (~1s)', cost: '$0.15 / $0.60 per 1M', jsonMode: true, contextWindow: '128K tokens', pros: ['Native JSON mode guaranteed', 'Extremely cheap for high-volume use', 'Sub-second latency', 'Reliable schema adherence'], cons: ['Slightly less nuanced on complex decisions'], contextosVerdict: 'Best overall value. Default recommendation for standard extractions. Reliable, fast, cheap.', recommended: true, url: 'https://platform.openai.com/docs/models/gpt-4o-mini' },
-  { id: 'o3-mini', provider: 'OpenAI', name: 'o3-mini', rating: 'good', speed: 'Medium (~2-3s)', cost: '$1.10 / $4.40 per 1M', jsonMode: true, contextWindow: '200K tokens', pros: ['Strong reasoning for tricky chats', 'Native JSON mode', 'Large context'], cons: ['Slower due to reasoning overhead', 'Cost-inefficient for simple extractions'], contextosVerdict: 'Good for unusually complex conversations. Unnecessary overhead for standard use.', recommended: false, url: 'https://platform.openai.com/docs/models' },
-  { id: 'claude-3-5-haiku', provider: 'Anthropic', name: 'Claude 3.5 Haiku', rating: 'excellent', speed: 'Very Fast (~1.5s)', cost: '$0.80 / $4 per 1M', jsonMode: true, contextWindow: '200K tokens', pros: ['Fastest Claude model', 'Native JSON output', 'Excellent at structured tasks', 'Best cost-performance in Anthropic lineup'], cons: ['Less powerful than Sonnet on ambiguous content'], contextosVerdict: 'Best Anthropic option for ContextOS. Fast, reliable JSON, massive context window.', recommended: true, url: 'https://docs.anthropic.com/en/docs/about-claude/models' },
-  { id: 'claude-sonnet-4', provider: 'Anthropic', name: 'Claude Sonnet 4.5', rating: 'excellent', speed: 'Fast (~3-4s)', cost: '$3 / $15 per 1M', jsonMode: true, contextWindow: '200K tokens', pros: ['State-of-the-art reasoning', 'Excellent nuanced extraction', 'Native JSON mode', '200K context handles massive chats'], cons: ['Higher cost', 'Overkill for simple projects'], contextosVerdict: 'Premium choice for deep extractions from complex architectural discussions.', recommended: true, url: 'https://docs.anthropic.com/en/docs/about-claude/models' },
-  { id: 'claude-opus-4', provider: 'Anthropic', name: 'Claude Opus 4', rating: 'good', speed: 'Slow (~8-12s)', cost: '$15 / $75 per 1M', jsonMode: true, contextWindow: '200K tokens', pros: ['Most powerful Claude model', 'Best for highly complex reasoning'], cons: ['Extremely expensive', 'Slow — poor UX for extension use', 'Cost-prohibitive for iterative extractions'], contextosVerdict: 'Not recommended for extension use. Cost and latency make it impractical. Use Sonnet instead.', recommended: false, url: 'https://docs.anthropic.com/en/docs/about-claude/models' },
-  { id: 'gemini-2-5-flash', provider: 'Google', name: 'Gemini 2.5 Flash', rating: 'excellent', speed: 'Very Fast (~0.5s)', cost: '$0.15 / $0.60 per 1M', jsonMode: true, contextWindow: '1M tokens', pros: ['1M context window', 'Native JSON mode', 'Very cheap', 'Thinking mode available'], cons: ['Thinking mode adds cost', 'Occasional over-verbosity'], contextosVerdict: 'Exceptional value. Massive context for long chats. Recommended for Gemini users.', recommended: true, url: 'https://ai.google.dev/gemini-api/docs/models' },
-  { id: 'gemini-2-5-pro', provider: 'Google', name: 'Gemini 2.5 Pro', rating: 'good', speed: 'Medium (~3s)', cost: '$1.25 / $10 per 1M', jsonMode: true, contextWindow: '1M tokens', pros: ['Best reasoning in Google lineup', '1M context', 'Native JSON'], cons: ['More expensive than Flash', 'Slower for simple tasks'], contextosVerdict: 'Use Flash instead unless you have unusually complex multi-session extractions.', recommended: false, url: 'https://ai.google.dev/gemini-api/docs/models' },
-  { id: 'deepseek-chat', provider: 'DeepSeek', name: 'DeepSeek V3 (Chat)', rating: 'good', speed: 'Medium (~2s)', cost: '$0.27 / $1.10 per 1M', jsonMode: true, contextWindow: '64K tokens', pros: ['Very cheap', 'Capable JSON extraction', 'Good reasoning'], cons: ['Server rate limits common', 'Latency spikes to 10-15s under load', 'Smaller context'], contextosVerdict: 'Workable but unreliable under load. Expect occasional timeout errors.', recommended: false, url: 'https://platform.deepseek.com/docs' },
-  { id: 'deepseek-r1', provider: 'DeepSeek', name: 'DeepSeek R1', rating: 'caution', speed: 'Slow (~15s)', cost: '$0.55 / $2.19 per 1M', jsonMode: false, contextWindow: '64K tokens', pros: ['Strong chain-of-thought reasoning', 'Very low cost'], cons: ['No native JSON mode', 'Preambles contaminate output', 'Parser failures on complex schemas'], contextosVerdict: 'Avoid for ContextOS. Reasoning output contaminates JSON responses and breaks the extension parser.', recommended: false, url: 'https://platform.deepseek.com/docs' },
-  { id: 'perplexity-sonar', provider: 'Perplexity', name: 'Sonar (sonar)', rating: 'caution', speed: 'Medium (~3s)', cost: '$1 / $1 per 1M', jsonMode: false, contextWindow: '127K tokens', pros: ['Web search capability', 'Up-to-date knowledge'], cons: ['No JSON mode', 'Injects citations into output', 'Unreliable schema adherence'], contextosVerdict: 'Not suitable. Web search features add noise to extraction output. JSON compliance unreliable.', recommended: false, url: 'https://docs.perplexity.ai' },
-  { id: 'openrouter-haiku', provider: 'OpenRouter', name: 'Claude 3.5 Haiku via OpenRouter', rating: 'good', speed: 'Fast (~2s)', cost: '~$0.80 / $4 + margin', jsonMode: true, contextWindow: '200K tokens', pros: ['Access to top models with one API key', 'No per-provider account needed', 'Good uptime failover'], cons: ['Slight cost premium', 'Routing latency varies'], contextosVerdict: 'Good for managing multiple models without multiple keys. Use direct Anthropic for best latency.', recommended: false, url: 'https://openrouter.ai/docs' },
-  { id: 'llama-3-3-70b', provider: 'Ollama', name: 'Llama 3.3 70B (Local)', rating: 'good', speed: 'Slow (hardware-dependent)', cost: 'Free (local GPU)', jsonMode: true, contextWindow: '128K tokens', pros: ['Completely private', 'No API costs', 'Good JSON adherence on 70B'], cons: ['Requires powerful GPU (40GB+ VRAM)', 'Slow on CPU', 'Manual Ollama management'], contextosVerdict: 'Best local option if privacy is critical. Requires 40GB+ VRAM for comfortable speeds.', recommended: false, url: 'https://ollama.com' },
-  { id: 'mistral-7b', provider: 'Ollama', name: 'Mistral 7B (Local)', rating: 'caution', speed: 'Medium (CPU feasible)', cost: 'Free (local CPU)', jsonMode: false, contextWindow: '32K tokens', pros: ['Runs on CPU', 'Fast for local model'], cons: ['No native JSON mode', 'Poor schema adherence', 'Small context window', 'Frequent preamble injection'], contextosVerdict: 'Too small for reliable extraction. Use Llama 3.3 70B at minimum.', recommended: false, url: 'https://ollama.com' },
-  { id: 'azure-gpt-4o', provider: 'Azure', name: 'GPT-4o (Azure OpenAI)', rating: 'excellent', speed: 'Fast (~2s)', cost: 'Enterprise pricing', jsonMode: true, contextWindow: '128K tokens', pros: ['Enterprise SLA', 'Same model as OpenAI direct', 'Native JSON mode', 'VNet isolation available'], cons: ['Requires Azure subscription', 'Deployment management overhead'], contextosVerdict: 'Ideal for enterprise teams needing compliance. Same performance as OpenAI direct.', recommended: true, url: 'https://azure.microsoft.com/products/ai-services/openai-service' },
+  { id: 'gemini-default', provider: 'Google', name: 'Gemini 3.5 Flash', modelId: D.gemini, isDefault: true, rating: 'excellent', cost: 'Free tier', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', recommended: true, url: 'https://ai.google.dev/gemini-api/docs/models',
+    pros: ['Free API key from Google AI Studio, no card needed', 'Native JSON output', 'Verified with a new free key: ~2s to verify, ~10s for an extraction'],
+    cons: ['Free tier has per-minute limits (error 429: wait a minute)', 'Can be briefly busy (error 503)', 'On the free tier Google may use requests to improve its products'],
+    contextosVerdict: 'Best way to start for free. The extension default for Gemini.' },
+  { id: 'gemini-lite', provider: 'Google', name: 'Gemini 3.5 Flash-Lite', modelId: 'gemini-3.5-flash-lite', rating: 'good', cost: 'Free tier', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
+    pros: ['Free tier', 'Correct JSON in testing'],
+    cons: ['Was noticeably slower than 3.5 Flash in testing'],
+    contextosVerdict: 'Works; use it if 3.5 Flash is rate-limited.' },
+  { id: 'gemini-25', provider: 'Google', name: 'Gemini 2.5 Flash / Flash-Lite', modelId: 'gemini-2.5-flash', rating: 'caution', cost: 'Free tier', json: 'Native', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
+    pros: ['Still works for older API keys'],
+    cons: ['New API keys get "no longer available to new users" (verified)'],
+    contextosVerdict: 'Avoid on new keys. Use Gemini 3.5 Flash.' },
+  { id: 'anthropic-default', provider: 'Anthropic', name: 'Claude Haiku 5.5', modelId: D.anthropic, isDefault: true, rating: 'excellent', cost: 'Paid', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', recommended: true, url: 'https://docs.anthropic.com/en/docs/about-claude/models',
+    pros: ['Fast and low-cost Claude model', 'Follows the "JSON only" instruction well', 'Large context window for long chats'],
+    cons: ['Paid API (separate from a Claude.ai subscription)'],
+    contextosVerdict: 'The extension default for Anthropic; a good everyday choice.' },
+  { id: 'anthropic-sonnet', provider: 'Anthropic', name: 'Claude Sonnet 5.5', modelId: 'claude-sonnet-5-5', rating: 'good', cost: 'Paid (higher)', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', url: 'https://docs.anthropic.com/en/docs/about-claude/models',
+    pros: ['More thorough results for "Deep Detail" extractions'],
+    cons: ['Costs more than Haiku per extraction'],
+    contextosVerdict: 'Worth it for complex architecture discussions.' },
+  { id: 'openai-default', provider: 'OpenAI', name: 'GPT-4o mini', modelId: D.openai, isDefault: true, rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.openai.com/api-keys', recommended: true, url: 'https://platform.openai.com/docs/models',
+    pros: ['Native JSON mode', 'Enables semantic search in the library (OpenAI embeddings)'],
+    cons: ['Paid API (separate from a ChatGPT subscription)', 'Check the model is still offered on your account'],
+    contextosVerdict: 'The extension default for OpenAI. Newer OpenAI models work too; reasoning models are handled automatically.' },
+  { id: 'deepseek-default', provider: 'DeepSeek', name: 'DeepSeek Chat', modelId: D.deepseek, isDefault: true, rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.deepseek.com', url: 'https://api-docs.deepseek.com/',
+    pros: ['Very low cost', 'Native JSON mode'],
+    cons: ['Can be slow or rate-limited at busy times'],
+    contextosVerdict: 'A cheap option that returns clean JSON.' },
+  { id: 'ollama-default', provider: 'Ollama', name: 'Llama 3 (local)', modelId: D.ollama, isDefault: true, rating: 'good', cost: 'Free (your PC)', json: 'By instruction', key: 'No key: ollama.com/download', url: 'https://ollama.com/library',
+    pros: ['Free and fully private: nothing leaves your computer', 'No account needed'],
+    cons: ['Needs a reasonably fast PC; small models are less precise', 'Long chats are processed in smaller parts', 'Start Ollama with OLLAMA_ORIGINS=chrome-extension://* so the extension can reach it'],
+    contextosVerdict: 'Best for privacy. Larger local models give better results.' },
+  { id: 'openrouter-default', provider: 'OpenRouter', name: 'OpenRouter (free models)', modelId: D.openrouter, isDefault: true, rating: 'caution', cost: 'Free & paid models', json: 'By instruction', key: 'openrouter.ai/keys', url: 'https://openrouter.ai/models',
+    pros: ['One key for many models, including free ones'],
+    cons: ['Free models change often; check the model ID still exists', 'Small free models are less precise; long chats are split into parts'],
+    contextosVerdict: 'Handy for trying many models. Prefer a larger model for real work.' },
+  { id: 'azure-default', provider: 'Azure', name: 'Azure OpenAI deployment', modelId: 'your deployment name', rating: 'good', cost: 'Paid (enterprise)', json: 'Native (JSON mode)', key: 'portal.azure.com', url: 'https://learn.microsoft.com/azure/ai-services/openai/',
+    pros: ['Your organisation\'s own OpenAI deployment', 'Semantic search with an embedding deployment'],
+    cons: ['Needs endpoint, deployment name and (for search) an embedding deployment'],
+    contextosVerdict: 'For teams that already use Azure.' },
+  { id: 'perplexity-default', provider: 'Perplexity', name: 'Perplexity Sonar', modelId: D.perplexity, isDefault: true, rating: 'caution', cost: 'Paid', json: 'By instruction', key: 'perplexity.ai/settings/api', url: 'https://docs.perplexity.ai/',
+    pros: ['Works if it is the only key you have'],
+    cons: ['A web-search model: may add citations to the output'],
+    contextosVerdict: 'Not recommended for extraction.' },
+  { id: 'custom', provider: 'Custom', name: 'Any OpenAI-compatible API', modelId: 'set in Settings', rating: 'good', cost: 'Varies', json: 'By instruction', key: 'Optional', url: null,
+    pros: ['LM Studio, vLLM, LiteLLM and similar servers', 'API key optional'],
+    cons: ['Quality depends on the model you run', 'Long chats are processed in smaller parts'],
+    contextosVerdict: 'Use it for self-hosted or other compatible providers.' },
 ];
 
-const PROVIDERS = ['All', 'OpenAI', 'Anthropic', 'Google', 'DeepSeek', 'Perplexity', 'OpenRouter', 'Ollama', 'Azure'];
+const PROVIDERS = ['All', 'Google', 'Anthropic', 'OpenAI', 'DeepSeek', 'Ollama', 'OpenRouter', 'Azure', 'Perplexity', 'Custom'];
 const RATINGS = ['All', 'excellent', 'good', 'caution'];
 const RATING_CONFIG = {
   excellent: { label: 'Excellent', color: 'text-emerald-400', border: 'border-emerald-400/30', bg: 'bg-emerald-400/5' },
@@ -88,10 +120,10 @@ function ModelCard({ model, index }) {
           <span className={`text-[9px] font-mono uppercase tracking-wider px-2 py-1 border shrink-0 ${cfg.border} ${cfg.color} ${cfg.bg}`}>{cfg.label}</span>
         </div>
         <div className="grid grid-cols-2 gap-2 mb-4">
-          {[['Speed', model.speed], ['Context', model.contextWindow], ['JSON Mode', model.jsonMode ? 'Native ✓' : 'Not native ✗'], ['Cost', model.cost]].map(([label, val]) => (
+          {[['Model ID', model.modelId + (model.isDefault ? ' (default)' : '')], ['Cost', model.cost], ['JSON output', model.json], ['API key', model.key]].map(([label, val]) => (
             <div key={label} className="bg-[var(--bg)] border border-[var(--border)] p-2">
               <span className="text-[9px] font-mono uppercase tracking-wider text-[var(--text-muted)] block">{label}</span>
-              <span className={`text-[11px] font-medium ${label === 'JSON Mode' ? (model.jsonMode ? 'text-emerald-400' : 'text-amber-400') : 'text-[var(--text-main)]'}`}>{val}</span>
+              <span className={`text-[11px] font-medium ${label === 'JSON output' ? (model.json.startsWith('Native') ? 'text-emerald-400' : 'text-amber-400') : label === 'Model ID' ? 'font-mono break-all' : 'text-[var(--text-main)]'}`}>{val}</span>
             </div>
           ))}
         </div>
@@ -140,43 +172,12 @@ export default function ModelsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showOnlyRecommended, setShowOnlyRecommended] = useState(false);
 
-  // Page Loader states
-  const [pageLoading, setPageLoading] = useState(true);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [loadStatus, setLoadStatus] = useState('BOOTSTRAPPING MODULES...');
-
   // Shutter theme switcher states
   const [shutterActive, setShutterActive] = useState(false);
   const [shutterPhase, setShutterPhase] = useState('covering'); // 'covering' | 'uncovering'
   const [shutterColor, setShutterColor] = useState('var(--text-main)');
 
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  // Page Load Progress Counter Simulation
-  useEffect(() => {
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += Math.floor(Math.random() * 8) + 4;
-      if (progress >= 100) {
-        progress = 100;
-        clearInterval(interval);
-        setTimeout(() => setPageLoading(false), 500);
-      }
-      setLoadProgress(progress);
-
-      if (progress < 25) {
-        setLoadStatus('LOADING LLM DIRECTORY SCHEMA...');
-      } else if (progress < 55) {
-        setLoadStatus('ESTABLISHING SECURE CONTEXT ARCHIVE...');
-      } else if (progress < 80) {
-        setLoadStatus('RESOLVING MULTI-HOST SCRAPER PERMISSIONS...');
-      } else {
-        setLoadStatus('LLM MATRIX v1.2.0 ACTIVE.');
-      }
-    }, 60);
-
-    return () => clearInterval(interval);
-  }, []);
 
   // Sync Theme State with Body class & LocalStorage
   useEffect(() => {
@@ -221,7 +222,7 @@ export default function ModelsPage() {
       if (providerFilter !== 'All' && m.provider !== providerFilter) return false;
       if (ratingFilter !== 'All' && m.rating !== ratingFilter) return false;
       if (showOnlyRecommended && !m.recommended) return false;
-      if (q && !m.name.toLowerCase().includes(q) && !m.provider.toLowerCase().includes(q) && !m.contextosVerdict.toLowerCase().includes(q)) return false;
+      if (q && ![m.name, m.provider, m.modelId, m.contextosVerdict].some(t => t.toLowerCase().includes(q))) return false;
       return true;
     });
   }, [providerFilter, ratingFilter, searchQuery, showOnlyRecommended]);
@@ -231,66 +232,7 @@ export default function ModelsPage() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-hidden transition-colors duration-300">
       
-      {/* 1. MINIMAL LOGO PAGE LOADER WITH SHUTTER EXIT */}
-      <AnimatePresence>
-        {pageLoading && (
-          <motion.div
-            key="page-loader"
-            exit={{ opacity: 0, transition: { delay: 0.8, duration: 0.01 } }}
-            className="fixed inset-0 z-50 flex pointer-events-auto bg-transparent"
-          >
-            {[0, 1, 2, 3].map((index) => (
-              <motion.div
-                key={`shutter-${index}`}
-                initial={{ scaleY: 1 }}
-                exit={{ scaleY: 0 }}
-                style={{
-                  originY: 1,
-                  flex: 1,
-                  height: '100%',
-                  backgroundColor: 'var(--bg)',
-                }}
-                transition={{
-                  duration: 0.5,
-                  delay: index * 0.05 + 0.2,
-                  ease: [0.76, 0, 0.24, 1]
-                }}
-              />
-            ))}
 
-            <motion.div
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              className="absolute inset-0 flex flex-col justify-center items-center p-8 select-none"
-            >
-              <div className="relative flex flex-col items-center">
-                <div className="relative w-20 h-20 flex items-center justify-center mb-6">
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-0 rounded-full border-[1.5px] border-transparent border-t-[var(--text-main)] border-r-[var(--text-main)] opacity-70"
-                  />
-                  <motion.div
-                    animate={{ rotate: -360 }}
-                    transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-[-8px] rounded-full border border-transparent border-b-[var(--text-muted)] border-l-[var(--text-muted)] opacity-30"
-                  />
-                  <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-10 h-10 object-contain rounded-sm z-10" alt="Logo" />
-                </div>
-
-                <span className="font-editorial text-xl font-semibold tracking-tight text-[var(--text-main)] mb-4 glow-text">ContextOS.</span>
-
-                <div className="flex items-center gap-2 font-mono text-[9px] text-[var(--text-muted)] uppercase tracking-widest border border-[var(--border)] px-3 py-1.5 rounded-sm bg-[var(--bg-card)]/50 backdrop-blur-sm">
-                  <Terminal className="w-3 h-3 text-[var(--text-main)] animate-pulse" />
-                  <span>{loadStatus}</span>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 2. DYNAMIC COLUMN SHUTTER TRANSITION WIPE */}
       {shutterActive && (
         <div className="fixed inset-0 z-50 pointer-events-none flex">
           {[0, 1, 2, 3].map((index) => (
@@ -338,7 +280,7 @@ export default function ModelsPage() {
             <span className="text-[var(--border)]">|</span>
             <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
             <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
-              LLM Matrix v1.2.0
+              Model Guide
             </span>
           </div>
 
@@ -363,16 +305,7 @@ export default function ModelsPage() {
               )}
             </motion.button>
 
-            <motion.a
-              href="/contextos.zip"
-              download
-              whileHover={{ scale: 1.02, y: -0.5 }}
-              whileTap={{ scale: 0.98 }}
-              className="bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] px-4 md:px-5 py-2 md:py-2.5 text-[10px] md:text-xs uppercase tracking-wider font-semibold hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 flex items-center gap-2 shadow-[0_4px_20px_rgba(255,255,255,0.02)] cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download ZIP</span>
-            </motion.a>
+            <DownloadCta compact label="Download ZIP" />
           </div>
         </header>
 
@@ -389,15 +322,15 @@ export default function ModelsPage() {
               </motion.div>
               
               <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08, duration: 0.6, type: 'spring', stiffness: 90 }} className="text-4xl md:text-6xl font-editorial font-light tracking-tight leading-[1.08] mb-6 glow-text text-[var(--text-main)] select-none">
-                Model Recommendations<br /><span className="italic font-normal premium-gradient-text">&amp; Performance Analysis</span>
+                Which AI model<br /><span className="italic font-normal premium-gradient-text">should you use?</span>
               </motion.h1>
               
               <motion.p initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="text-[var(--text-muted)] text-xs md:text-sm leading-relaxed max-w-2xl mb-10">
-                A comprehensive breakdown of {MODELS.length} models across {PROVIDERS.length - 1} providers — tested for JSON schema adherence, latency, cost, and compatibility with the ContextOS extraction pipeline. <strong className="text-[var(--text-main)]">{recommendedCount} models recommended</strong> for production use.
+                {MODELS.length} options across {PROVIDERS.length - 1} providers, with the exact model ID to paste into the extension's Settings. Start free with <strong className="text-[var(--text-main)]">Gemini 3.5 Flash</strong> (free key, no card) or run a model locally with Ollama.
               </motion.p>
               
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }} className="flex flex-wrap gap-4">
-                {[[`${MODELS.length}`, 'Models Analysed'], [`${recommendedCount}`, 'Recommended'], [`${PROVIDERS.length - 1}`, 'Providers Covered'], ['JSON', 'Key Success Factor']].map(([num, label]) => (
+                {[[`${MODELS.length}`, 'Options'], [`${recommendedCount}`, 'Recommended'], [`${MODELS.filter(m => m.cost.startsWith('Free')).length}`, 'Free options'], [`${PROVIDERS.length - 1}`, 'Providers']].map(([num, label]) => (
                   <div key={label} className="border border-[var(--border)] bg-[var(--bg-card)] px-5 py-3">
                     <span className="font-editorial text-2xl font-light text-[var(--text-main)] block">{num}</span>
                     <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
@@ -415,9 +348,9 @@ export default function ModelsPage() {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
               {[
-                { icon: <Brain className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Native JSON Mode', tag: 'Critical', tagColor: 'text-emerald-400 border-emerald-400/40', desc: 'The single most critical factor. Models without native JSON mode inject explanatory preambles that break the ContextOS parser. Only models with schema-constrained output are reliable.' },
-                { icon: <Zap className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Latency & Speed', tag: 'High Priority', tagColor: 'text-blue-400 border-blue-400/40', desc: 'Users wait at the popup for results. Models exceeding 8–10 seconds feel broken. Deep Detail mode adds overhead, so base speed matters significantly for user experience.' },
-                { icon: <Globe className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Schema Adherence', tag: 'High Priority', tagColor: 'text-blue-400 border-blue-400/40', desc: 'ContextOS sends a strict multi-field JSON schema: projectName, goals[], techStack[], constraints[], avoidList[], decisions[], summary. Models must populate all fields without hallucination.' },
+                { icon: <Brain className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Clean JSON output', tag: 'Important', tagColor: 'text-emerald-400 border-emerald-400/40', desc: 'ContextOS asks the model for JSON. Models with a native JSON mode (Gemini, OpenAI, DeepSeek, Azure) return it reliably; the others follow the instruction, and the extension recovers JSON wrapped in extra text and repairs odd field types, so most models work.' },
+                { icon: <Zap className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Speed', tag: 'Comfort', tagColor: 'text-blue-400 border-blue-400/40', desc: 'You wait while the model reads the chat. Long chats are split into parts and processed two at a time, so a faster model makes a big difference on long conversations. Deep Detail asks for more output and takes longer.' },
+                { icon: <Globe className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Filling every field', tag: 'Quality', tagColor: 'text-blue-400 border-blue-400/40', desc: 'Every saved context has the same fields: project, goals, tech stack, constraints, decisions, things to avoid, open questions, code and a summary. Larger models fill them more completely and invent less.' },
               ].map(({ icon, title, desc, tag, tagColor }, i) => (
                 <div key={title} className={`p-6 md:p-10 border-b md:border-b-0 border-[var(--border)] hover-glow transition-editorial ${i < 2 ? 'border-r' : ''}`}>
                   <div className="w-8 h-8 border border-[var(--border)] flex items-center justify-center mb-6">{icon}</div>
@@ -488,8 +421,8 @@ export default function ModelsPage() {
           </div>
           <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">
             <Link to="/" className="hover:text-[var(--text-main)] transition-colors">← Homepage</Link>
-            <span>v0.2.0</span>
-            <span className="text-[var(--text-main)]">stable</span>
+            <a href="/privacy" className="hover:text-[var(--text-main)] transition-colors">Privacy</a>
+            <span>v{VERSION}</span>
           </div>
         </footer>
       </div>

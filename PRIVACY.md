@@ -46,6 +46,8 @@ The extension contains no analytics, telemetry, advertising or tracking.
 
 The ContextOS website (where you can download the extension) uses Vercel Web Analytics and Speed Insights to count page visits and measure performance. These do not use cookies. This applies to the website only, not to the extension.
 
+The website's feedback form does not collect anything itself: it opens a pre-filled issue on GitHub, which you can review and submit there under GitHub's own privacy policy. (If the site owner enables email feedback, the form is sent through FormSubmit instead, and the form says so.)
+
 ## Imports and exports
 
 Exported files (Markdown or JSON) are saved to your computer and contain your saved contexts. Treat them like any other personal file. Imported files are read locally and never uploaded.

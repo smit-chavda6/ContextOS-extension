@@ -1,16 +1,16 @@
-# React + Vite
+# ContextOS website
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Landing page, model guide (`/models`) and privacy policy (`/privacy`) for the ContextOS Chrome extension. React + Vite + Tailwind, deployed on Vercel.
 
-Currently, two official plugins are available:
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # packs the extension into public/contextos.zip, then builds
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Version, download size, supported sites and default models are read from the extension's own files (`../manifest.json`, `../utils/defaults.js`, `public/contextos.zip`) at build time, so the site stays in sync with the extension.
 
-## React Compiler
+Optional environment variables:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `VITE_FEEDBACK_ENDPOINT`: a FormSubmit alias URL (`https://formsubmit.co/ajax/<alias>`). When set, the feedback form posts there; otherwise it opens a pre-filled GitHub issue.
+- `SITE_URL`: the public site URL (e.g. `https://contextos.example.com`) used for canonical/Open Graph tags and the sitemap. On Vercel, the production URL is used automatically.

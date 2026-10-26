@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Download,
   Search,
   Trash2,
   Eye,
@@ -18,13 +17,18 @@ import {
   Shield,
   Flame,
   Terminal,
-  FolderPlus,
   Play,
-  Sparkles,
   Sun,
   Moon,
   AlertTriangle
 } from 'lucide-react';
+import DownloadCta from './DownloadCta.jsx';
+import { VERSION, ZIP_SIZE, REPO_URL, CHANGELOG_URL, ISSUES_URL, PERMISSIONS, CHAT_SITES } from './siteInfo.js';
+
+// Feedback goes to a FormSubmit alias when VITE_FEEDBACK_ENDPOINT is set
+// (e.g. https://formsubmit.co/ajax/<alias>); otherwise it opens a
+// pre-filled GitHub issue. No email address is shipped in the site.
+const FEEDBACK_ENDPOINT = import.meta.env.VITE_FEEDBACK_ENDPOINT || '';
 
 const MOCK_PLATFORMS = {
   claude: {
@@ -130,41 +134,10 @@ function App() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
 
-  // Page Loader states
-  const [pageLoading, setPageLoading] = useState(true);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [loadStatus, setLoadStatus] = useState('BOOTSTRAPPING MODULES...');
-
   // Shutter theme switcher states
   const [shutterActive, setShutterActive] = useState(false);
   const [shutterPhase, setShutterPhase] = useState('covering'); // 'covering' | 'uncovering'
   const [shutterColor, setShutterColor] = useState('var(--text-main)');
-
-  // Page Load Progress Counter Simulation
-  useEffect(() => {
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += Math.floor(Math.random() * 8) + 4;
-      if (progress >= 100) {
-        progress = 100;
-        clearInterval(interval);
-        setTimeout(() => setPageLoading(false), 500);
-      }
-      setLoadProgress(progress);
-
-      if (progress < 25) {
-        setLoadStatus('BOOTSTRAPPING DOM OBSERVERS...');
-      } else if (progress < 55) {
-        setLoadStatus('ESTABLISHING SECURE CONTEXT ARCHIVE...');
-      } else if (progress < 80) {
-        setLoadStatus('RESOLVING MULTI-HOST SCRAPER PERMISSIONS...');
-      } else {
-        setLoadStatus('CONTEXTOS SYSTEM v0.2.0 STABLE.');
-      }
-    }, 60);
-
-    return () => clearInterval(interval);
-  }, []);
 
   // Sync Theme State with Body class & LocalStorage
   useEffect(() => {
@@ -219,7 +192,6 @@ function App() {
 
   // Character Streaming Simulation for Active Code Transcript Scraper
   useEffect(() => {
-    if (pageLoading) return; // Prevent background rendering before load completes
     setVisibleMessages([]);
     setIsStreaming(true);
     let currentMsgs = [];
@@ -257,7 +229,7 @@ function App() {
     return () => {
       clearTimeout(userTimeout);
     };
-  }, [selectedPlatform, pageLoading]);
+  }, [selectedPlatform]);
 
   // Handle simulated extraction
   const handleExtract = (type) => {
@@ -390,117 +362,62 @@ function App() {
   };
 
   // Feedback form states
-  const [feedbackName, setFeedbackName] = useState('');
+  const [feedbackType, setFeedbackType] = useState('Bug report');
+  const [feedbackTitle, setFeedbackTitle] = useState('');
   const [feedbackEmail, setFeedbackEmail] = useState('');
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [feedbackStatus, setFeedbackStatus] = useState('idle'); // 'idle' | 'sending' | 'sent' | 'error'
 
   const handleSendFeedback = async (e) => {
     e.preventDefault();
-    if (!feedbackEmail.trim() || !feedbackMessage.trim()) {
-      setCustomAlert({ title: "Incomplete Form", message: "Please fill out both your email and feedback message." });
+    if (!feedbackTitle.trim() || !feedbackMessage.trim()) {
+      setCustomAlert({ title: "Incomplete Form", message: "Please add a short title and the details." });
       return;
     }
+    const body = [
+      feedbackMessage.trim(),
+      '',
+      '---',
+      `ContextOS version: ${VERSION}`,
+      `Browser: ${navigator.userAgent}`
+    ].join('\n');
+
+    if (!FEEDBACK_ENDPOINT) {
+      const url = `${ISSUES_URL}?title=${encodeURIComponent(`[${feedbackType}] ${feedbackTitle.trim()}`)}&body=${encodeURIComponent(body.slice(0, 6000))}`;
+      window.open(url, '_blank', 'noopener');
+      setFeedbackStatus('sent');
+      setTimeout(() => setFeedbackStatus('idle'), 6000);
+      return;
+    }
+
     setFeedbackStatus('sending');
     try {
-      const response = await fetch("https://formsubmit.co/ajax/smitchavda6756@gmail.com", {
+      const response = await fetch(FEEDBACK_ENDPOINT, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({
-          name: feedbackName,
+          type: feedbackType,
+          title: feedbackTitle,
           email: feedbackEmail,
-          message: feedbackMessage,
-          _subject: "ContextOS - User Feedback Submission"
+          message: body,
+          _subject: `ContextOS feedback: [${feedbackType}] ${feedbackTitle}`
         })
       });
-      if (response.ok) {
-        setFeedbackStatus('sent');
-        setFeedbackName('');
-        setFeedbackEmail('');
-        setFeedbackMessage('');
-        setTimeout(() => setFeedbackStatus('idle'), 4000);
-      } else {
-        setFeedbackStatus('error');
-        setTimeout(() => setFeedbackStatus('idle'), 4000);
-      }
-    } catch (err) {
+      if (!response.ok) throw new Error(String(response.status));
+      setFeedbackStatus('sent');
+      setFeedbackTitle('');
+      setFeedbackEmail('');
+      setFeedbackMessage('');
+    } catch {
       setFeedbackStatus('error');
-      setTimeout(() => setFeedbackStatus('idle'), 4000);
     }
+    setTimeout(() => setFeedbackStatus('idle'), 5000);
   };
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-hidden transition-colors duration-300">
 
-      {/* 1. MINIMAL LOGO PAGE LOADER WITH SHUTTER EXIT */}
-      <AnimatePresence>
-        {pageLoading && (
-          <motion.div
-            key="page-loader"
-            exit={{ opacity: 0, transition: { delay: 0.8, duration: 0.01 } }}
-            className="fixed inset-0 z-50 flex pointer-events-auto bg-transparent"
-          >
-            {/* The 4 shutters providing the background */}
-            {[0, 1, 2, 3].map((index) => (
-              <motion.div
-                key={`shutter-${index}`}
-                initial={{ scaleY: 1 }}
-                exit={{ scaleY: 0 }}
-                style={{
-                  originY: 1,
-                  flex: 1,
-                  height: '100%',
-                  backgroundColor: 'var(--bg)',
-                }}
-                transition={{
-                  duration: 0.5,
-                  delay: index * 0.05 + 0.2, // Wait for logo fade
-                  ease: [0.76, 0, 0.24, 1]
-                }}
-              />
-            ))}
 
-            {/* Content layered absolutely on top */}
-            <motion.div
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              className="absolute inset-0 flex flex-col justify-center items-center p-8 select-none"
-            >
-              <div className="relative flex flex-col items-center">
-                {/* Minimal Logo Loader */}
-                <div className="relative w-20 h-20 flex items-center justify-center mb-6">
-                  {/* Rotating Rings */}
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-0 rounded-full border-[1.5px] border-transparent border-t-[var(--text-main)] border-r-[var(--text-main)] opacity-70"
-                  />
-                  <motion.div
-                    animate={{ rotate: -360 }}
-                    transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-                    className="absolute inset-[-8px] rounded-full border border-transparent border-b-[var(--text-muted)] border-l-[var(--text-muted)] opacity-30"
-                  />
-                  {/* Center Logo */}
-                  <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-10 h-10 object-contain rounded-sm z-10" alt="Logo" />
-                </div>
-
-                <span className="font-editorial text-xl font-semibold tracking-tight text-[var(--text-main)] mb-4 glow-text">ContextOS.</span>
-
-                {/* Diagnostics text */}
-                <div className="flex items-center gap-2 font-mono text-[9px] text-[var(--text-muted)] uppercase tracking-widest border border-[var(--border)] px-3 py-1.5 rounded-sm bg-[var(--bg-card)]/50 backdrop-blur-sm">
-                  <Terminal className="w-3 h-3 text-[var(--text-main)] animate-pulse" />
-                  <span>{loadStatus}</span>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 2. DYNAMIC COLUMN SHUTTER TRANSITION WIPE */}
       {shutterActive && (
         <div className="fixed inset-0 z-50 pointer-events-none flex">
           {[0, 1, 2, 3].map((index) => (
@@ -544,7 +461,7 @@ function App() {
             <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-8 h-8 object-contain rounded-sm select-none" alt="ContextOS Logo" />
             <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
             <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[9px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
-              EXTENSION STABLE v0.2.0
+              EXTENSION v{VERSION}
             </span>
           </div>
 
@@ -572,16 +489,7 @@ function App() {
               )}
             </motion.button>
 
-            <motion.a
-              href="/contextos.zip"
-              download
-              whileHover={{ scale: 1.02, y: -0.5 }}
-              whileTap={{ scale: 0.98 }}
-              className="bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] px-4 md:px-5 py-2 md:py-2.5 text-[10px] md:text-xs uppercase tracking-wider font-semibold hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 flex items-center gap-2 shadow-[0_4px_20px_rgba(255,255,255,0.02)] cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download ZIP</span>
-            </motion.a>
+<DownloadCta compact label="Download ZIP" />
           </div>
         </header>
 
@@ -628,16 +536,7 @@ function App() {
                 variants={entranceItem}
                 className="flex flex-col sm:flex-row gap-4 mb-10"
               >
-                <motion.a
-                  href="/contextos.zip"
-                  download
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] px-8 py-4 text-xs uppercase tracking-wider font-semibold hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 flex items-center justify-center gap-2 group text-center hover-glow-button cursor-pointer"
-                >
-                  <Download className="w-4 h-4 group-hover:translate-y-0.5 transition-transform duration-300" />
-                  <span>Download Extension (ZIP)</span>
-                </motion.a>
+<DownloadCta />
 
                 <motion.a
                   href="#install"
@@ -657,19 +556,19 @@ function App() {
               >
                 <div className="hover:text-[var(--text-main)] transition-colors duration-300">
                   <span className="block text-[var(--text-muted)]/60 mb-1">MANIFEST VERSION</span>
-                  <span>v3 (MV3 Compliant)</span>
+                  <span>v{VERSION} · Manifest V3</span>
                 </div>
                 <div className="hover:text-[var(--text-main)] transition-colors duration-300">
-                  <span className="block text-[var(--text-muted)]/60 mb-1">ARCHIVE SIZE</span>
-                  <span>~25.1 KB</span>
+                  <span className="block text-[var(--text-muted)]/60 mb-1">DOWNLOAD SIZE</span>
+                  <span>{ZIP_SIZE || 'Under 1 MB'}</span>
                 </div>
                 <div className="hover:text-[var(--text-main)] transition-colors duration-300">
                   <span className="block text-[var(--text-muted)]/60 mb-1">DATA STORAGE</span>
-                  <span>Chrome Local & Sync</span>
+                  <span>In your browser only</span>
                 </div>
                 <div className="hover:text-[var(--text-main)] transition-colors duration-300">
                   <span className="block text-[var(--text-muted)]/60 mb-1">PERMISSIONS</span>
-                  <span>Host matching only</span>
+                  <span>{PERMISSIONS.length} + {CHAT_SITES.length} chat sites</span>
                 </div>
               </motion.div>
             </motion.div>
@@ -1645,7 +1544,7 @@ function App() {
                 </div>
                 <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Architectural Isolation</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  ContextOS scopes its host permissions only to chat portals you specify. It does not monitor arbitrary pages or connect to foreign API platforms. All processing runs client-side.
+                  Runs only on Claude, ChatGPT, Gemini and DeepSeek. There is no ContextOS server: your library stays in your browser, and a chat is sent only to the AI provider you pick, when you extract it.
                 </p>
               </div>
 
@@ -1655,7 +1554,7 @@ function App() {
                 </div>
                 <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Secure Credentials Engine</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Configure personal API tokens (OpenAI, Anthropic, Gemini, DeepSeek, Ollama, OpenRouter) inside the settings tab with instant fallback options. Keys stay in your browser and are only sent to the provider you choose.
+                  Bring your own key for Gemini (free tier), OpenAI, Anthropic, DeepSeek, OpenRouter, Perplexity, Azure, a local Ollama or any OpenAI-compatible API. Keys are kept in extension-only storage that chat pages can't read.
                 </p>
               </div>
 
@@ -1665,7 +1564,7 @@ function App() {
                 </div>
                 <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Capacity & Alert Monitors</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Circular progress tickers track active conversation sizes against host limits, warning you with alert banners when a thread reaches 80% congestion capacity.
+                  A ring on the floating button estimates how full the chat's context window is and suggests saving the session when it passes 80%.
                 </p>
               </div>
 
@@ -1675,7 +1574,7 @@ function App() {
                 </div>
                 <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Quota & Cache Trackers</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Direct intercept listeners monitor Claude's server quotas and prompt cache windows, keeping you updated on message limits and cache reset timers in real-time.
+                  On Claude, shows your remaining message quota and when it resets, plus an estimate of the prompt-cache window, right on the floating button.
                 </p>
               </div>
 
@@ -1693,9 +1592,9 @@ function App() {
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Code className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
-                <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Bypass Click Dismiss</h3>
+                <h3 className="font-editorial text-xl font-normal mb-3 text-[var(--text-main)]">Library Versions & Export</h3>
                 <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Collapses the floating UI overlay instantly upon outside click. Prevents persistent DOM elements and memory leaks on dynamic SPA chat views.
+                  Re-extract a chat to update its saved context (previous versions are kept), choose which sections to inject, and export or import your whole library as JSON.
                 </p>
               </div>
             </div>
@@ -1823,52 +1722,73 @@ function App() {
                   Have feedback or <br />
                   found a bug?
                 </h3>
-                <p className="text-xs md:text-sm text-[var(--text-muted)] leading-relaxed">
-                  Send your suggestions, features suggestions, or engine logs directly to our inbox. We actively review submissions to guide our development roadmap.
+                <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+                  {FEEDBACK_ENDPOINT
+                    ? 'Send a bug report, an idea or a question. Add your email if you would like a reply.'
+                    : 'Send a bug report, an idea or a question. It opens as a pre-filled GitHub issue (a free GitHub account is needed), so you can follow the fix.'}
                 </p>
-                <div className="pt-4 border-t border-[var(--border)] font-mono text-[10px] text-[var(--text-muted)] space-y-2 select-none">
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
-                    <span>Inbox status: Active</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full"></span>
-                    <span>Email route: smitchavda6756@gmail.com</span>
-                  </div>
+                <div className="pt-4 border-t border-[var(--border)] font-mono text-[11px] text-[var(--text-muted)] space-y-2">
+                  <a href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-[var(--text-main)] transition-colors">
+                    <ArrowRight className="w-3 h-3" />
+                    <span>Browse existing issues</span>
+                  </a>
+                  <a href={CHANGELOG_URL} target="_blank" rel="noreferrer" className="flex items-center gap-2 hover:text-[var(--text-main)] transition-colors">
+                    <ArrowRight className="w-3 h-3" />
+                    <span>Read the changelog</span>
+                  </a>
                 </div>
               </div>
 
               {/* Right Column: Interactive Form */}
               <form onSubmit={handleSendFeedback} className="lg:col-span-7 space-y-4 text-left">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Name (Optional)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Alex"
-                      value={feedbackName}
-                      onChange={(e) => setFeedbackName(e.target.value)}
+                    <label htmlFor="feedback-type" className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5">Type</label>
+                    <select
+                      id="feedback-type"
+                      value={feedbackType}
+                      onChange={(e) => setFeedbackType(e.target.value)}
                       className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"
-                    />
+                    >
+                      <option>Bug report</option>
+                      <option>Feature idea</option>
+                      <option>Question</option>
+                    </select>
                   </div>
-                  <div>
-                    <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Email (Required)</label>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="feedback-title" className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5">Title (required)</label>
                     <input
-                      type="email"
-                      placeholder="e.g. alex@example.com"
+                      id="feedback-title"
+                      type="text"
+                      placeholder="e.g. Inject doesn't work on ChatGPT"
                       required
-                      value={feedbackEmail}
-                      onChange={(e) => setFeedbackEmail(e.target.value)}
+                      value={feedbackTitle}
+                      onChange={(e) => setFeedbackTitle(e.target.value)}
                       className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"
                     />
                   </div>
                 </div>
 
+                {FEEDBACK_ENDPOINT && (
+                  <div>
+                    <label htmlFor="feedback-email" className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5">Your email (optional, for a reply)</label>
+                    <input
+                      id="feedback-email"
+                      type="email"
+                      placeholder="e.g. alex@example.com"
+                      value={feedbackEmail}
+                      onChange={(e) => setFeedbackEmail(e.target.value)}
+                      className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-3 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"
+                    />
+                  </div>
+                )}
+
                 <div>
-                  <label className="text-[9px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5 select-none">Your Feedback (Required)</label>
+                  <label htmlFor="feedback-message" className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1.5">Details (required)</label>
                   <textarea
-                    rows="4"
-                    placeholder="Enter feature suggestions, bug details, or performance reports here..."
+                    id="feedback-message"
+                    rows="5"
+                    placeholder="What happened, on which site, and what you expected. For inject problems, include the [ContextOS] line from the page console (F12)."
                     required
                     value={feedbackMessage}
                     onChange={(e) => setFeedbackMessage(e.target.value)}
@@ -1893,23 +1813,23 @@ function App() {
                     {feedbackStatus === 'sending' && (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Sending message...</span>
+                        <span>Sending…</span>
                       </>
                     )}
                     {feedbackStatus === 'sent' && (
                       <>
                         <Check className="w-3.5 h-3.5" />
-                        <span>Message Sent. Thank you!</span>
+                        <span>{FEEDBACK_ENDPOINT ? 'Sent. Thank you!' : 'Opened on GitHub. Submit it there. Thank you!'}</span>
                       </>
                     )}
                     {feedbackStatus === 'error' && (
                       <>
                         <X className="w-3.5 h-3.5" />
-                        <span>Failed to send. Click to retry</span>
+                        <span>Couldn't send. Click to retry</span>
                       </>
                     )}
                     {feedbackStatus === 'idle' && (
-                      <span>Send Feedback</span>
+                      <span>{FEEDBACK_ENDPOINT ? 'Send Feedback' : 'Continue on GitHub'}</span>
                     )}
                   </motion.button>
                 </div>
@@ -1934,9 +1854,9 @@ function App() {
 
           <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">
             <a href="/privacy" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Privacy</a>
-            <a href="chrome://extensions/" className="hover:text-[var(--text-main)] transition-colors transition-editorial">chrome://extensions</a>
-            <span>v0.3.0</span>
-            <span className="text-[var(--text-main)]">stable build</span>
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="hover:text-[var(--text-main)] transition-colors transition-editorial">GitHub</a>
+            <a href={CHANGELOG_URL} target="_blank" rel="noreferrer" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Changelog</a>
+            <span>v{VERSION}</span>
           </div>
         </footer>
 
