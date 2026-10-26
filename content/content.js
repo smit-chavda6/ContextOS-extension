@@ -10,8 +10,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         .then(sendResponse)
         .catch(err => sendResponse({ error: err.message, messages: [] }));
     } else if (request.action === 'injectText') {
-      const result = injectText(request.text);
-      sendResponse(result);
+      injectText(request.text)
+        .then(sendResponse)
+        .catch(err => sendResponse({ success: false, error: err.message }));
     }
   } catch (err) {
     sendResponse({ success: false, error: err.message });

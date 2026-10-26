@@ -128,7 +128,7 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('widget hides for a hidden platform', await evaluate(`getComputedStyle(document.getElementById('contextos-root')).display === 'none'`));
 
     // ── Injection into different kinds of chat inputs ──
-    const inject = await evaluate(`(() => {
+    const inject = await evaluate(`(async () => {
       const nl = String.fromCharCode(10);
       const text = ['## Context for this conversation', '', '**Project:** Demo', '- Goal one', '---'].join(nl);
       const results = {};
@@ -136,7 +136,7 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
 
       // 1. normal contenteditable with a draft: context goes first, draft kept
       box.textContent = 'my draft';
-      results.normal = injectText(text);
+      results.normal = await injectText(text);
       results.normalText = box.innerText;
 
       // 2. editor that ignores typed input but handles paste (like some rich editors)
@@ -146,7 +146,7 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
       picky.addEventListener('beforeinput', e => e.preventDefault());
       picky.addEventListener('paste', e => { e.preventDefault(); picky.textContent += e.clipboardData.getData('text/plain'); });
       box.replaceWith(picky);
-      results.picky = injectText(text);
+      results.picky = await injectText(text);
       results.pickyGotPaste = picky.textContent.includes('Project:** Demo');
       picky.replaceWith(box);
 
@@ -155,7 +155,7 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
       ta.value = 'draft';
       box.replaceWith(ta);
       const origDetect = detectPlatform;
-      results.textarea = insertIntoEditor(ta, text);
+      results.textarea = (await insertIntoEditor(ta, text)).ok;
       results.textareaValue = ta.value;
       ta.replaceWith(box);
       return results;
@@ -163,6 +163,63 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('inject into a contenteditable puts context before the draft', inject.normal.success && inject.normalText.startsWith('## Context') && inject.normalText.trim().endsWith('my draft'), JSON.stringify(inject.normal));
     check('inject falls back to paste when typing is ignored', inject.picky.success && inject.pickyGotPaste, JSON.stringify(inject.picky));
     check('inject into a textarea', inject.textarea === true && inject.textareaValue.startsWith('## Context') && inject.textareaValue.endsWith('draft'));
+
+    // Rich editors that undo changes they don't accept, like ChatGPT's
+    const tricky = await evaluate(`(async () => {
+      const nl = String.fromCharCode(10);
+      const text = ['## Context for this conversation', '', '**Project:** Demo', '- Goal one', 'Now continuing from this context:'].join(nl);
+      const box = document.querySelector('.ql-editor');
+      const out = {};
+      // Undoes any DOM change it didn't make itself; only accepts paste
+      const makeReverting = (cls, acceptPaste) => {
+        const ed = document.createElement('div');
+        ed.className = cls;
+        ed.contentEditable = 'true';
+        ed.innerHTML = '<p><br></p>';
+        let allowed = ed.innerHTML;
+        const opts = { childList: true, subtree: true, characterData: true };
+        const mo = new MutationObserver(() => {
+          if (ed.innerHTML !== allowed) { mo.disconnect(); ed.innerHTML = allowed; mo.observe(ed, opts); }
+        });
+        mo.observe(ed, opts);
+        ed.addEventListener('paste', e => {
+          e.preventDefault();
+          if (!acceptPaste) return;
+          mo.disconnect();
+          ed.textContent = e.clipboardData.getData('text/plain') + ed.textContent;
+          allowed = ed.innerHTML;
+          mo.observe(ed, opts);
+        });
+        return ed;
+      };
+
+      // 1. typed text is reverted, paste is accepted -> paste, one copy
+      let ed = makeReverting('ql-editor', true);
+      box.replaceWith(ed);
+      out.reverting = await injectText(text);
+      out.revertingCopies = ed.textContent.split('Context for this conversation').length - 1;
+
+      // 2. one big insert is turned away, normal-sized typing works
+      const lineEd = document.createElement('div');
+      lineEd.className = 'ql-editor';
+      lineEd.contentEditable = 'true';
+      lineEd.addEventListener('beforeinput', e => { if (e.inputType === 'insertText' && (e.data || '').length > 60) e.preventDefault(); });
+      ed.replaceWith(lineEd);
+      out.lines = await injectText(text);
+      out.linesText = lineEd.innerText;
+
+      // 3. ProseMirror-like editor that accepts nothing -> honest failure
+      ed = makeReverting('ql-editor ProseMirror', false);
+      lineEd.replaceWith(ed);
+      out.rejecting = await injectText(text);
+      out.rejectingEmpty = !ed.textContent.includes('Context');
+
+      ed.replaceWith(box);
+      return out;
+    })()`);
+    check('reverted typing falls back to paste, one copy', tricky.reverting.success && tricky.revertingCopies === 1, JSON.stringify(tricky.reverting) + ' copies=' + tricky.revertingCopies);
+    check('editor that refuses a big insert gets the text line by line', tricky.lines.success && tricky.linesText.includes('Now continuing from this context'), JSON.stringify(tricky.lines));
+    check('no false success when the editor keeps nothing', tricky.rejecting.success === false && tricky.rejectingEmpty, JSON.stringify(tricky.rejecting));
 
     check('token estimate leaves out the draft', await evaluate(`(() => {
       const box = document.querySelector('.ql-editor');

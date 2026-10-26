@@ -631,7 +631,7 @@ async function injectCapsuleFromWidget(capsule, item) {
     const text = formatCapsuleForInject(capsule, await getInjectSections());
     // Let the busy state paint before the editor work
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-    result = injectText(text);
+    result = await injectText(text);
   } catch (err) {
     result = { success: false, error: err.message };
   }
