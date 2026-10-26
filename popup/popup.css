@@ -499,3 +499,14 @@ body.light .select-input:focus {
   display: flex;
   justify-content: flex-end;
 }
+
+/* Inline rename inputs (focus handled here: MV3 CSP blocks inline onfocus/onblur) */
+.inline-edit-input {
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed #333;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.inline-edit-input:focus { border-bottom-color: #6366f1; }

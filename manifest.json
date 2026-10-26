@@ -65,7 +65,12 @@
   "web_accessible_resources": [
     {
       "resources": ["icons/logo.png", "icons/logo-light.png"],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "https://claude.ai/*",
+        "https://chatgpt.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.deepseek.com/*"
+      ]
     }
   ]
 }

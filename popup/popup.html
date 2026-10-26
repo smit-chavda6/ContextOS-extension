@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <link rel="stylesheet" href="popup.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
-  <script src="mock-extension.js"></script>
 </head>
 <body>
   <div class="header">
@@ -143,7 +142,7 @@
 
         <div id="group-azure-version" class="form-group hidden">
           <label for="settings-azure-version">API Version</label>
-          <input type="text" id="settings-azure-version" class="text-input" placeholder="e.g. 2024-02-15-preview">
+          <input type="text" id="settings-azure-version" class="text-input" placeholder="e.g. 2024-10-21">
         </div>
 
         <button id="btn-save-settings" class="btn-primary" style="margin-top: 10px;">
@@ -180,6 +179,7 @@
     </div>
   </div>
 
+  <script src="../utils/defaults.js"></script>
   <script src="../utils/dom.js"></script>
   <script src="../utils/storage.js"></script>
   <script src="popup.js"></script>

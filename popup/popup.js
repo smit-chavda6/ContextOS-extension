@@ -138,17 +138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function setDefaultPlaceholders(provider) {
-    const defaults = {
-      openai: { model: 'gpt-4o-mini' },
-      anthropic: { model: 'claude-3-5-sonnet-20240620' },
-      gemini: { model: 'gemini-1.5-flash' },
-      deepseek: { model: 'deepseek-chat' },
-      ollama: { model: 'llama3', endpoint: 'http://localhost:11434/v1' },
-      perplexity: { model: 'sonar' },
-      openrouter: { model: 'meta-llama/llama-3-8b-instruct:free', endpoint: 'https://openrouter.ai/api/v1' },
-      azure: { apiVersion: '2024-02-15-preview' },
-      custom: {}
-    };
+    const defaults = PROVIDER_DEFAULTS;
     const keyInput = document.getElementById('settings-key');
     const modelInput = document.getElementById('settings-model');
     const endpointInput = document.getElementById('settings-endpoint');
@@ -178,16 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (hasConfig) {
       if (savedProviderDisp) savedProviderDisp.textContent = activeProvider;
-      let modelName = providerKeys[activeProvider].model;
-      if (!modelName) {
-        if (activeProvider === 'openai') modelName = 'gpt-4o-mini';
-        else if (activeProvider === 'anthropic') modelName = 'claude-3-5-sonnet-20240620';
-        else if (activeProvider === 'gemini') modelName = 'gemini-1.5-flash';
-        else if (activeProvider === 'deepseek') modelName = 'deepseek-chat';
-        else if (activeProvider === 'ollama') modelName = 'llama3';
-        else if (activeProvider === 'perplexity') modelName = 'sonar';
-        else if (activeProvider === 'openrouter') modelName = 'meta-llama/llama-3-8b-instruct:free';
-      }
+      const modelName = providerKeys[activeProvider].model || PROVIDER_DEFAULTS[activeProvider]?.model;
       if (savedModelDisp) savedModelDisp.textContent = modelName || 'Standard model';
       savedView.classList.remove('hidden');
       editView.classList.add('hidden');
@@ -624,8 +605,7 @@ function showResult(data) {
     <div class="field">
       <span class="label">Project</span>
       <input type="text" id="edit-project-name" value="${escapeHtml(data.projectName || 'Unknown')}" title="Edit Project Name"
-             style="background:transparent; border:none; border-bottom:1px solid #333; color:white; text-align:right; font-family:inherit; font-size:13px; width:150px; outline:none; transition: border-color 0.2s;"
-             onfocus="this.style.borderColor='#6366f1'" onblur="this.style.borderColor='#333'">
+             class="inline-edit-input" style="border-bottom-style:solid; color:white; text-align:right; font-size:13px; width:150px;">
     </div>
     <div class="field"><span class="label">Goals</span><span>${(data.goals || []).length} found</span></div>
     <div class="field"><span class="label">Tech stack</span><span>${escapeHtml((data.techStack || []).join(', ') || 'None')}</span></div>
@@ -800,8 +780,7 @@ async function viewContext(id) {
     <div class="detail-block fade-in" style="animation-delay: 0.1s;">
       <div class="detail-label">Project Identity</div>
       <input type="text" id="view-project-name" value="${escapeHtml(c.projectName || 'Unknown')}" title="Rename Project"
-             style="background:transparent; border:none; border-bottom:1px dashed #333; color:var(--text-main); font-family:'Playfair Display', serif; font-size:16px; width:100%; outline:none; transition: border-color 0.2s; padding-bottom:4px;"
-             onfocus="this.style.borderColor='#6366f1'" onblur="this.style.borderColor='#333'">
+             class="inline-edit-input" style="color:var(--text-main); font-family:'Playfair Display', serif; font-size:16px; width:100%; padding-bottom:4px;">
     </div>
     <div class="detail-block fade-in" style="animation-delay: 0.15s;">
       <div class="detail-label">Executive Summary</div>

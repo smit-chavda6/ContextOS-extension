@@ -212,6 +212,9 @@ function getEditorElement() {
 
 function injectFloatingUI() {
   if (document.getElementById('contextos-floating-ui')) return;
+  // The popup can inject this script into any tab via activeTab; only show
+  // the widget on supported chat sites.
+  if (!detectPlatform()) return;
   
   applyContextOSStyles();
 
@@ -730,6 +733,10 @@ function runFloatingExtraction(container, mode) {
     if (!response || !response.success) {
       showFloatingExtractionError(container, response?.error || 'Extraction failed. Please try again.', mode);
       return;
+    }
+    const name = response.data.projectName;
+    if (!name || name === 'null' || name === 'Unknown') {
+      response.data.projectName = chatResult.chatTitle || 'Unnamed Archive';
     }
     showFloatingExtractionResult(container, response.data, detectPlatform(), mode);
   });
