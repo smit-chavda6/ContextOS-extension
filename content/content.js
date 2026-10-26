@@ -1441,22 +1441,28 @@ function estimateTokens(text) {
 
 let apiConversationTokens = null;
 let claudePromptCacheUntil = null;
+let lastTokenCount = 0;
 
-function updateTokenTracking() {
+// recount: false skips re-reading the conversation (a full DOM scan) and
+// only re-renders the ring/tooltip/badges from the last count. The 1s
+// timer tick uses that; real recounts come from DOM mutations or API data.
+function updateTokenTracking({ recount = true } = {}) {
   const platform = detectPlatform();
-  let tokenCount = 0;
-  
-  if (platform === 'claude' && apiConversationTokens !== null) {
-    tokenCount = apiConversationTokens;
-  } else {
-    const chatResult = extractChat();
-    let totalText = '';
-    if (chatResult && chatResult.messages) {
-      totalText = chatResult.messages.map(m => m.content).join(' ');
+
+  if (recount) {
+    if (platform === 'claude' && apiConversationTokens !== null) {
+      lastTokenCount = apiConversationTokens;
+    } else {
+      const chatResult = extractChat();
+      let totalText = '';
+      if (chatResult && chatResult.messages) {
+        totalText = chatResult.messages.map(m => m.content).join(' ');
+      }
+      lastTokenCount = estimateTokens(totalText);
     }
-    tokenCount = estimateTokens(totalText);
   }
-  
+  const tokenCount = lastTokenCount;
+
   const limit = PLATFORM_LIMITS[platform] || 100000;
   const percent = Math.min(100, Math.max(0, (tokenCount / limit) * 100));
 
@@ -1760,23 +1766,14 @@ function updateInputCounter() {
   }
 
   counter.textContent = `${tokenCount.toLocaleString()} token${tokenCount === 1 ? '' : 's'}`;
+  positionInputCounter(counter, editor);
+}
 
+function positionInputCounter(counter, editor) {
   const rect = editor.getBoundingClientRect();
-  const platform = detectPlatform();
-  
-  if (platform === 'claude') {
-    counter.style.top = `${window.scrollY + rect.bottom - 22}px`;
-    counter.style.left = `${window.scrollX + rect.right - 90}px`;
-  } else if (platform === 'chatgpt') {
-    counter.style.top = `${window.scrollY + rect.bottom - 22}px`;
-    counter.style.left = `${window.scrollX + rect.right - 90}px`;
-  } else if (platform === 'gemini') {
-    counter.style.top = `${window.scrollY + rect.bottom - 22}px`;
-    counter.style.left = `${window.scrollX + rect.right - 90}px`;
-  } else {
-    counter.style.top = `${window.scrollY + rect.bottom - 20}px`;
-    counter.style.left = `${window.scrollX + rect.right - 80}px`;
-  }
+  const isDeepSeek = detectPlatform() === 'deepseek';
+  counter.style.top = `${window.scrollY + rect.bottom - (isDeepSeek ? 20 : 22)}px`;
+  counter.style.left = `${window.scrollX + rect.right - (isDeepSeek ? 80 : 90)}px`;
 }
 
 function removeInputCounter() {
@@ -1812,8 +1809,22 @@ function setupInputListener() {
     }
   });
 
-  window.addEventListener('resize', updateInputCounter);
-  window.addEventListener('scroll', updateInputCounter, true);
+  // Scroll (captured from every scrollable element) and resize only need to
+  // move a visible counter, at most once per frame.
+  window.addEventListener('resize', scheduleCounterReposition);
+  window.addEventListener('scroll', scheduleCounterReposition, true);
+}
+
+let counterRepositionFrame = null;
+function scheduleCounterReposition() {
+  if (counterRepositionFrame) return;
+  const counter = document.getElementById('contextos-input-counter');
+  if (!counter || counter.style.display === 'none') return;
+  counterRepositionFrame = requestAnimationFrame(() => {
+    counterRepositionFrame = null;
+    const editor = getEditorElement();
+    if (editor) positionInputCounter(counter, editor);
+  });
 }
 
 let updateTimeout = null;
@@ -1936,7 +1947,7 @@ function setupBridgeListener() {
     if (event.data && event.data.type === 'CONTEXTOS_CLAUDE_USAGE') {
       claudeUsageMetrics = event.data.data;
       updateClaudeUsageUI();
-      updateTokenTracking(); // Force update tooltip and badge!
+      updateTokenTracking({ recount: false }); // Refresh tooltip and badge
     } else if (event.data && event.data.type === 'CONTEXTOS_CLAUDE_CONVERSATION') {
       updateClaudeTokenTrackingFromApi(event.data.data);
     }
@@ -1955,10 +1966,12 @@ function setupBridgeListener() {
       }, 500); // 500ms delay to let messages render
     }
 
-    // Tick the active timers every second
+    // Tick the countdown timers every second without re-scanning the chat;
+    // the quota panel is only rebuilt while the menu is open.
     if (detectPlatform() === 'claude') {
-      updateClaudeUsageUI();
-      updateTokenTracking();
+      const menu = document.querySelector('#contextos-floating-ui > div');
+      if (menu && menu.style.display === 'block') updateClaudeUsageUI();
+      updateTokenTracking({ recount: false });
     }
   }, 1000);
 

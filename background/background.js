@@ -165,12 +165,7 @@ const PROVIDERS = {
     requiresEndpointDeployment: true,
     url: (cfg) => {
       const apiVersion = cfg.apiVersion || PROVIDER_DEFAULTS.azure.apiVersion;
-      let endpoint = stripTrailingSlash(cfg.endpoint);
-      // Clean up accidental paths pasted by users
-      if (endpoint.includes('/openai/')) endpoint = endpoint.split('/openai/')[0];
-      if (endpoint.includes('/api/projects/')) endpoint = endpoint.split('/api/projects/')[0];
-      
-      return `${endpoint}/openai/deployments/${cfg.deployment}/chat/completions?api-version=${apiVersion}`;
+      return `${normalizeAzureEndpoint(cfg.endpoint)}/openai/deployments/${cfg.deployment}/chat/completions?api-version=${apiVersion}`;
     },
     headers: (cfg) => ({
       'Content-Type': 'application/json',
@@ -200,6 +195,48 @@ function stripTrailingSlash(url) {
   return url.endsWith('/') ? url.slice(0, -1) : url;
 }
 
+// Users often paste a full request URL from the Azure portal; keep only the
+// resource root so chat and embedding URLs can be built from it.
+function normalizeAzureEndpoint(endpoint) {
+  let root = stripTrailingSlash(endpoint);
+  if (root.includes('/openai/')) root = root.split('/openai/')[0];
+  if (root.includes('/api/projects/')) root = root.split('/api/projects/')[0];
+  return root;
+}
+
+const REQUEST_TIMEOUT_MS = { call: 120000, verify: 30000, embed: 30000 };
+
+// Reads the body as text before parsing so non-JSON error pages (HTML from
+// a proxy or gateway) still produce a useful message with the HTTP status,
+// and aborts requests that hang (e.g. an unreachable local Ollama server).
+async function fetchJson(url, options, label, timeoutMs) {
+  let res;
+  try {
+    res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (err.name === 'TimeoutError') throw new Error(`${label} request timed out after ${timeoutMs / 1000}s`);
+    throw new Error(`${label} request failed: ${err.message}`);
+  }
+
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch (_) {
+    // non-JSON body; handled below
+  }
+
+  if (!res.ok) {
+    const detail = data?.error?.message
+      || (typeof data?.error === 'string' ? data.error : '')
+      || text.slice(0, 200)
+      || res.statusText;
+    throw new Error(`${label} error ${res.status}: ${detail}`);
+  }
+  if (data === null) throw new Error(`${label} returned a non-JSON response`);
+  return data;
+}
+
 // Drives one PROVIDERS adapter end-to-end: builds the request, fires it,
 // and parses the response. `context` only changes the fallback error text.
 async function requestProvider(provider, providerConfig, messages, params, context = 'call') {
@@ -220,16 +257,18 @@ async function requestProvider(provider, providerConfig, messages, params, conte
   const headers = adapter.headers(providerConfig);
   const body = adapter.body(model, messages, params);
 
-  const res = await fetch(url, {
+  const data = await fetchJson(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body)
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error?.message || `${adapter.label} ${context === 'verify' ? 'verify failed' : 'API error'}`);
+  }, adapter.label, REQUEST_TIMEOUT_MS[context] || REQUEST_TIMEOUT_MS.call);
+
+  try {
+    return adapter.parse(data);
+  } catch (_) {
+    // e.g. Gemini safety blocks return no candidates
+    throw new Error(`${adapter.label} returned an unexpected response shape`);
   }
-  return adapter.parse(data);
 }
 
 // callLLM's output-token cap needs to scale with extraction mode (deep mode
@@ -297,7 +336,7 @@ async function callLLM(messages, maxTokens = 4000) {
     throw new Error(`Configuration for ${activeProvider} is missing. Please configure it in Settings.`);
   }
 
-  const requiresKey = ['openai', 'anthropic', 'gemini', 'deepseek', 'perplexity', 'openrouter', 'azure', 'custom'];
+  const requiresKey = ['openai', 'anthropic', 'gemini', 'deepseek', 'perplexity', 'openrouter', 'azure'];
   if (requiresKey.includes(activeProvider) && !providerConfig.apiKey) {
     throw new Error(`API Key for ${activeProvider} is not configured. Please enter your API Key in the Settings tab.`);
   }
@@ -319,7 +358,7 @@ async function callEmbeddingLLM(text) {
   const providerConfig = keys[activeProvider];
 
   if (activeProvider === 'openai' && providerConfig?.apiKey) {
-    const res = await fetch('https://api.openai.com/v1/embeddings', {
+    const data = await fetchJson('https://api.openai.com/v1/embeddings', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -329,19 +368,15 @@ async function callEmbeddingLLM(text) {
         model: 'text-embedding-3-small',
         input: text
       })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || 'OpenAI Embedding error');
+    }, 'OpenAI embedding', REQUEST_TIMEOUT_MS.embed);
     return data.data[0].embedding;
   }
 
-  if (activeProvider === 'azure' && providerConfig?.apiKey && providerConfig?.endpoint) {
-    const cleanUrl = providerConfig.endpoint.endsWith('/') ? providerConfig.endpoint.slice(0, -1) : providerConfig.endpoint;
-    const deployment = providerConfig.deployment || 'text-embedding-3-small';
-    const apiVersion = providerConfig.apiVersion || '2024-12-01-preview';
-    const url = `${cleanUrl}/openai/deployments/${deployment}/embeddings?api-version=${apiVersion}`;
-    
-    const res = await fetch(url, {
+  // Needs its own deployment: the chat deployment can't serve embeddings.
+  if (activeProvider === 'azure' && providerConfig?.apiKey && providerConfig?.endpoint && providerConfig?.embeddingDeployment) {
+    const apiVersion = providerConfig.apiVersion || PROVIDER_DEFAULTS.azure.apiVersion;
+    const url = `${normalizeAzureEndpoint(providerConfig.endpoint)}/openai/deployments/${providerConfig.embeddingDeployment}/embeddings?api-version=${apiVersion}`;
+    const data = await fetchJson(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -350,13 +385,9 @@ async function callEmbeddingLLM(text) {
       body: JSON.stringify({
         input: text
       })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || 'Azure Embedding error');
+    }, 'Azure embedding', REQUEST_TIMEOUT_MS.embed);
     return data.data[0].embedding;
   }
-
-
 
   return null;
 }
@@ -409,6 +440,75 @@ function parseExtractionResponse(rawResponse) {
   }
 }
 
+const CAPSULE_TEXT_FIELDS = ['projectName', 'tone', 'deadline', 'summary'];
+const CAPSULE_LIST_FIELDS = ['goals', 'techStack', 'constraints', 'decisions', 'avoidList', 'openQuestions'];
+const EDITABLE_CAPSULE_FIELDS = ['projectName'];
+
+function toText(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(toText).filter(Boolean).join(', ');
+  if (typeof value === 'object') return Object.values(value).map(toText).filter(Boolean).join(' - ');
+  return '';
+}
+
+// Coerces model output into the capsule schema. Models (local ones
+// especially) return strings where arrays are expected, nulls, nested
+// objects, or extra keys; downstream code assumes arrays of strings.
+// Unknown keys are dropped.
+function normalizeCapsule(raw) {
+  const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {};
+
+  for (const field of CAPSULE_TEXT_FIELDS) {
+    const text = toText(data[field]);
+    out[field] = text && text.toLowerCase() !== 'null' ? text : null;
+  }
+
+  for (const field of CAPSULE_LIST_FIELDS) {
+    const value = data[field];
+    const list = Array.isArray(value) ? value : (value == null ? [] : [value]);
+    out[field] = list.map(toText).filter(Boolean);
+  }
+
+  const vault = Array.isArray(data.codeVault) ? data.codeVault : [];
+  out.codeVault = vault
+    .filter(cv => cv && typeof cv === 'object' && typeof cv.code === 'string' && cv.code.trim())
+    .map(cv => ({
+      filename: toText(cv.filename) || null,
+      language: toText(cv.language),
+      code: cv.code,
+      description: toText(cv.description)
+    }));
+
+  return out;
+}
+
+// Every capsule write goes through this queue, so concurrent saves, deletes
+// and renames (popup + floating widget) can't read the same array and
+// overwrite each other's changes. `mutate` edits the array in place.
+let capsuleWriteQueue = Promise.resolve();
+
+function mutateCapsules(mutate) {
+  const run = capsuleWriteQueue.then(async () => {
+    const result = await chrome.storage.local.get(STORAGE_KEY);
+    const capsules = result[STORAGE_KEY] || [];
+    const value = mutate(capsules);
+    await chrome.storage.local.set({ [STORAGE_KEY]: capsules });
+    return value;
+  });
+  capsuleWriteQueue = run.catch(() => {});
+  return run;
+}
+
+function respondWith(promise, sendResponse) {
+  promise
+    .then(value => sendResponse({ success: true, ...value }))
+    .catch(err => sendResponse({ success: false, error: err.message }));
+  return true;
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'verifyLLM') {
     verifyLLM(request.provider, request.config)
@@ -441,7 +541,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
     callLLM(aiMessages, maxTokens)
       .then(rawResponse => {
-        const parsed = parseExtractionResponse(rawResponse);
+        const parsed = normalizeCapsule(parseExtractionResponse(rawResponse));
         sendResponse({ success: true, data: parsed });
       })
       .catch(err => {
@@ -469,14 +569,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'saveCapsule') {
     const capsuleData = request.capsule;
 
-    (async () => {
+    return respondWith((async () => {
+      const data = normalizeCapsule(capsuleData.data);
       const textToEmbed = [
-        capsuleData.data?.projectName || capsuleData.projectName || '',
-        (capsuleData.data?.techStack || []).join(' '),
-        capsuleData.data?.summary || '',
-        (capsuleData.data?.goals || []).join(' ')
+        data.projectName || '',
+        data.techStack.join(' '),
+        data.summary || '',
+        data.goals.join(' ')
       ].join(' ').trim();
 
+      // Embedding happens before entering the write queue so a slow
+      // network call doesn't block other writes.
       let embedding = null;
       if (textToEmbed) {
         try {
@@ -486,31 +589,39 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
       }
 
-      chrome.storage.local.get([STORAGE_KEY], (result) => {
-        const capsules = result[STORAGE_KEY] || [];
-        // Model output is spread first so it can't overwrite system fields
-        // (id, timestamps, embedding) or null out the projectName fallback.
-        const newCapsule = {
-          ...capsuleData.data,
-          id: Date.now().toString(),
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          platform: capsuleData.platform,
-          projectName: capsuleData.data?.projectName || capsuleData.projectName || 'Unnamed project',
-          embedding,
-          sourceUrl: capsuleData.sourceUrl || ''
-        };
-        capsules.push(newCapsule);
-        chrome.storage.local.set({ [STORAGE_KEY]: capsules }, () => {
-          if (chrome.runtime.lastError) {
-            sendResponse({ success: false, error: chrome.runtime.lastError.message });
-          } else {
-            sendResponse({ success: true, capsule: newCapsule });
-          }
-        });
-      });
-    })();
+      const now = Date.now();
+      const newCapsule = {
+        ...data,
+        id: crypto.randomUUID(),
+        createdAt: now,
+        updatedAt: now,
+        platform: capsuleData.platform,
+        projectName: data.projectName || capsuleData.projectName || 'Unnamed project',
+        embedding,
+        sourceUrl: capsuleData.sourceUrl || ''
+      };
+      await mutateCapsules(capsules => { capsules.push(newCapsule); });
+      return { capsule: newCapsule };
+    })(), sendResponse);
+  }
 
-    return true;
+  if (request.action === 'deleteCapsule') {
+    return respondWith(mutateCapsules(capsules => {
+      const idx = capsules.findIndex(c => c.id === request.id);
+      if (idx !== -1) capsules.splice(idx, 1);
+      return {};
+    }), sendResponse);
+  }
+
+  if (request.action === 'updateCapsule') {
+    return respondWith(mutateCapsules(capsules => {
+      const capsule = capsules.find(c => c.id === request.id);
+      if (!capsule) throw new Error('Capsule not found');
+      for (const field of EDITABLE_CAPSULE_FIELDS) {
+        if (field in (request.changes || {})) capsule[field] = toText(request.changes[field]);
+      }
+      capsule.updatedAt = Date.now();
+      return { capsule };
+    }), sendResponse);
   }
 });

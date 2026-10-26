@@ -119,39 +119,64 @@ document.addEventListener('DOMContentLoaded', async () => {
     ollama: ['model', 'endpoint'],
     perplexity: ['key', 'model'],
     openrouter: ['key', 'model'],
-    azure: ['key', 'endpoint', 'azure-deployment', 'azure-version'],
+    azure: ['key', 'endpoint', 'azure-deployment', 'azure-embedding', 'azure-version'],
     custom: ['key', 'model', 'endpoint']
   };
+  const ALL_FIELDS = ['key', 'model', 'endpoint', 'azure-deployment', 'azure-embedding', 'azure-version'];
+
+  // Unsaved edits live here instead of in contextos_provider_keys, so a
+  // half-typed or unverified key never becomes the active configuration.
+  const DRAFT_KEY = 'contextos_settings_draft';
+
+  const providerSelect = document.getElementById('settings-provider');
+  const keyInput = document.getElementById('settings-key');
+  const modelInput = document.getElementById('settings-model');
+  const endpointInput = document.getElementById('settings-endpoint');
+  const azureDeploymentInput = document.getElementById('settings-azure-deployment');
+  const azureEmbeddingInput = document.getElementById('settings-azure-embedding');
+  const azureVersionInput = document.getElementById('settings-azure-version');
+  const saveBtn = document.getElementById('btn-save-settings');
+  const statusEl = document.getElementById('settings-status');
+
+  const btnEditSettings = document.getElementById('btn-edit-settings');
+  const btnSaveAnyway = document.getElementById('btn-save-anyway');
+  const btnEditKeyError = document.getElementById('btn-edit-key-error');
+  const saveActions = document.getElementById('settings-save-actions');
 
   function updateSettingsFieldsVisibility(provider) {
-    document.getElementById('group-key').classList.add('hidden');
-    document.getElementById('group-model').classList.add('hidden');
-    document.getElementById('group-endpoint').classList.add('hidden');
-    document.getElementById('group-azure-deployment').classList.add('hidden');
-    document.getElementById('group-azure-version').classList.add('hidden');
-
-    const activeFields = providerFields[provider] || [];
-    activeFields.forEach(f => {
-      const el = document.getElementById(`group-${f}`);
-      if (el) el.classList.remove('hidden');
+    ALL_FIELDS.forEach(f => document.getElementById(`group-${f}`)?.classList.add('hidden'));
+    (providerFields[provider] || []).forEach(f => {
+      document.getElementById(`group-${f}`)?.classList.remove('hidden');
     });
   }
 
-  function setDefaultPlaceholders(provider) {
-    const defaults = PROVIDER_DEFAULTS;
-    const keyInput = document.getElementById('settings-key');
-    const modelInput = document.getElementById('settings-model');
-    const endpointInput = document.getElementById('settings-endpoint');
-    const azureDeploymentInput = document.getElementById('settings-azure-deployment');
-    const azureVersionInput = document.getElementById('settings-azure-version');
-
-    if (defaults[provider]) {
-      if (defaults[provider].model && modelInput) modelInput.value = defaults[provider].model;
-      if (defaults[provider].endpoint && endpointInput) endpointInput.value = defaults[provider].endpoint;
-      if (defaults[provider].apiVersion && azureVersionInput) azureVersionInput.value = defaults[provider].apiVersion;
-    }
+  function readConfigFromInputs() {
+    return {
+      apiKey: keyInput ? keyInput.value.trim() : '',
+      model: modelInput ? modelInput.value.trim() : '',
+      endpoint: endpointInput ? endpointInput.value.trim() : '',
+      deployment: azureDeploymentInput ? azureDeploymentInput.value.trim() : '',
+      embeddingDeployment: azureEmbeddingInput ? azureEmbeddingInput.value.trim() : '',
+      apiVersion: azureVersionInput ? azureVersionInput.value.trim() : ''
+    };
   }
 
+  // Fills the form from a saved config, or with the provider's defaults
+  // when there is none.
+  function fillInputs(provider, config) {
+    const c = config || {};
+    const defaults = config ? {} : (PROVIDER_DEFAULTS[provider] || {});
+    if (keyInput) keyInput.value = c.apiKey || '';
+    if (modelInput) modelInput.value = c.model || defaults.model || '';
+    if (endpointInput) endpointInput.value = c.endpoint || defaults.endpoint || '';
+    if (azureDeploymentInput) azureDeploymentInput.value = c.deployment || '';
+    if (azureEmbeddingInput) azureEmbeddingInput.value = c.embeddingDeployment || '';
+    if (azureVersionInput) azureVersionInput.value = c.apiVersion || defaults.apiVersion || '';
+  }
+
+  function saveDraft() {
+    chrome.storage.local.set({ [DRAFT_KEY]: { provider: providerSelect.value, config: readConfigFromInputs() } });
+  }
 
   // Settings View helpers
   function refreshSettingsUI(activeProvider, providerKeys) {
@@ -162,11 +187,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (!savedView || !editView) return;
 
-    const hasConfig = providerKeys[activeProvider] && 
-                      (providerKeys[activeProvider].apiKey || 
-                       (activeProvider === 'ollama' && providerKeys[activeProvider].endpoint));
-
-    if (hasConfig) {
+    if (isProviderConfigured(activeProvider, providerKeys)) {
       if (savedProviderDisp) savedProviderDisp.textContent = activeProvider;
       const modelName = providerKeys[activeProvider].model || PROVIDER_DEFAULTS[activeProvider]?.model;
       if (savedModelDisp) savedModelDisp.textContent = modelName || 'Standard model';
@@ -178,19 +199,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  const providerSelect = document.getElementById('settings-provider');
-  const keyInput = document.getElementById('settings-key');
-  const modelInput = document.getElementById('settings-model');
-  const endpointInput = document.getElementById('settings-endpoint');
-  const azureDeploymentInput = document.getElementById('settings-azure-deployment');
-  const azureVersionInput = document.getElementById('settings-azure-version');
-  const saveBtn = document.getElementById('btn-save-settings');
-  const statusEl = document.getElementById('settings-status');
+  function saveProviderConfig(provider, config) {
+    chrome.storage.local.get(['contextos_provider_keys'], (res) => {
+      const providerKeys = res.contextos_provider_keys || {};
+      providerKeys[provider] = config;
 
-  const btnEditSettings = document.getElementById('btn-edit-settings');
-  const btnSaveAnyway = document.getElementById('btn-save-anyway');
-  const btnEditKeyError = document.getElementById('btn-edit-key-error');
-  const saveActions = document.getElementById('settings-save-actions');
+      chrome.storage.local.set({
+        contextos_active_provider: provider,
+        contextos_provider_keys: providerKeys
+      }, () => {
+        chrome.storage.local.remove(DRAFT_KEY);
+        setTimeout(() => {
+          if (statusEl) statusEl.classList.add('hidden');
+          refreshSettingsUI(provider, providerKeys);
+        }, 1000);
+      });
+    });
+  }
 
   if (btnEditSettings) {
     btnEditSettings.addEventListener('click', () => {
@@ -212,73 +237,39 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (btnSaveAnyway && providerSelect) {
     btnSaveAnyway.addEventListener('click', () => {
-      const provider = providerSelect.value;
-      const config = {
-        apiKey: keyInput ? keyInput.value.trim() : '',
-        model: modelInput ? modelInput.value.trim() : '',
-        endpoint: endpointInput ? endpointInput.value.trim() : '',
-        deployment: azureDeploymentInput ? azureDeploymentInput.value.trim() : '',
-        apiVersion: azureVersionInput ? azureVersionInput.value.trim() : ''
-      };
-
       if (saveActions) saveActions.classList.add('hidden');
       if (statusEl) {
         statusEl.textContent = 'Saved!';
         statusEl.style.color = '#10b981';
         statusEl.classList.remove('hidden');
       }
-
-      chrome.storage.local.get(['contextos_provider_keys'], (res) => {
-        const providerKeys = res.contextos_provider_keys || {};
-        providerKeys[provider] = config;
-        
-        chrome.storage.local.set({
-          contextos_active_provider: provider,
-          contextos_provider_keys: providerKeys
-        }, () => {
-          setTimeout(() => {
-            if (statusEl) statusEl.classList.add('hidden');
-            refreshSettingsUI(provider, providerKeys);
-          }, 1000);
-        });
-      });
+      saveProviderConfig(providerSelect.value, readConfigFromInputs());
     });
   }
 
   if (providerSelect && saveBtn) {
-    // Load saved configurations
-    chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys'], (res) => {
+    // Load saved configuration, then any unsaved draft on top of it
+    chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys', DRAFT_KEY], (res) => {
       let activeProvider = res.contextos_active_provider || 'openai';
       if (activeProvider === 'default') activeProvider = 'openai';
       const providerKeys = res.contextos_provider_keys || {};
+      const draft = res[DRAFT_KEY];
 
-      providerSelect.value = activeProvider;
-      updateSettingsFieldsVisibility(activeProvider);
-
-      if (providerKeys[activeProvider]) {
-        const config = providerKeys[activeProvider];
-        if (keyInput) keyInput.value = config.apiKey || '';
-        if (modelInput) modelInput.value = config.model || '';
-        if (endpointInput) endpointInput.value = config.endpoint || '';
-        if (azureDeploymentInput) azureDeploymentInput.value = config.deployment || '';
-        if (azureVersionInput) azureVersionInput.value = config.apiVersion || '';
+      if (draft && providerFields[draft.provider]) {
+        providerSelect.value = draft.provider;
+        updateSettingsFieldsVisibility(draft.provider);
+        fillInputs(draft.provider, draft.config);
       } else {
-        if (keyInput) keyInput.value = '';
-        if (modelInput) modelInput.value = '';
-        if (endpointInput) endpointInput.value = '';
-        if (azureDeploymentInput) azureDeploymentInput.value = '';
-        if (azureVersionInput) azureVersionInput.value = '';
-        setDefaultPlaceholders(activeProvider);
+        providerSelect.value = activeProvider;
+        updateSettingsFieldsVisibility(activeProvider);
+        fillInputs(activeProvider, providerKeys[activeProvider]);
       }
 
       // Refresh Saved / Edit view split
       refreshSettingsUI(activeProvider, providerKeys);
 
       // Redirect new users directly to settings if not configured
-      const hasConfig = providerKeys[activeProvider] && 
-                        (providerKeys[activeProvider].apiKey || 
-                         (activeProvider === 'ollama' && providerKeys[activeProvider].endpoint));
-      if (!hasConfig) {
+      if (!isProviderConfigured(activeProvider, providerKeys)) {
         switchTab('settings');
       }
     });
@@ -286,68 +277,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     providerSelect.addEventListener('change', (e) => {
       const provider = e.target.value;
       updateSettingsFieldsVisibility(provider);
-      
+
       chrome.storage.local.get(['contextos_provider_keys'], (res) => {
         const providerKeys = res.contextos_provider_keys || {};
-        if (providerKeys[provider]) {
-          const config = providerKeys[provider];
-          if (keyInput) keyInput.value = config.apiKey || '';
-          if (modelInput) modelInput.value = config.model || '';
-          if (endpointInput) endpointInput.value = config.endpoint || '';
-          if (azureDeploymentInput) azureDeploymentInput.value = config.deployment || '';
-          if (azureVersionInput) azureVersionInput.value = config.apiVersion || '';
-        } else {
-          if (keyInput) keyInput.value = '';
-          if (modelInput) modelInput.value = '';
-          if (endpointInput) endpointInput.value = '';
-          if (azureDeploymentInput) azureDeploymentInput.value = '';
-          if (azureVersionInput) azureVersionInput.value = '';
-          setDefaultPlaceholders(provider);
-        }
+        fillInputs(provider, providerKeys[provider]);
 
-        // Auto-save the active provider immediately on change
-        chrome.storage.local.set({
-          contextos_active_provider: provider
-        }, () => {
-          // Toggle Saved vs Edit view immediately on tab change
-          refreshSettingsUI(provider, providerKeys);
-        });
+        // A provider that was already saved becomes active again right away;
+        // an unconfigured one only becomes active once it's verified/saved.
+        if (isProviderConfigured(provider, providerKeys)) {
+          chrome.storage.local.remove(DRAFT_KEY);
+          chrome.storage.local.set({ contextos_active_provider: provider }, () => {
+            refreshSettingsUI(provider, providerKeys);
+          });
+        } else {
+          saveDraft();
+        }
       });
     });
 
-    // Auto-save input details dynamically as they type to prevent loss when popup closes
-    const inputsToWatch = [keyInput, modelInput, endpointInput, azureDeploymentInput, azureVersionInput];
-    inputsToWatch.forEach(inputEl => {
-      if (inputEl) {
-        inputEl.addEventListener('input', () => {
-          const provider = providerSelect.value;
-          chrome.storage.local.get(['contextos_provider_keys'], (res) => {
-            const providerKeys = res.contextos_provider_keys || {};
-            providerKeys[provider] = {
-              apiKey: keyInput ? keyInput.value : '',
-              model: modelInput ? modelInput.value.trim() : '',
-              endpoint: endpointInput ? endpointInput.value.trim() : '',
-              deployment: azureDeploymentInput ? azureDeploymentInput.value.trim() : '',
-              apiVersion: azureVersionInput ? azureVersionInput.value.trim() : ''
-            };
-            chrome.storage.local.set({
-              contextos_active_provider: provider,
-              contextos_provider_keys: providerKeys
-            });
-          });
-        });
-      }
+    // Keep typed values across popup close, without activating them
+    [keyInput, modelInput, endpointInput, azureDeploymentInput, azureEmbeddingInput, azureVersionInput].forEach(inputEl => {
+      if (inputEl) inputEl.addEventListener('input', saveDraft);
     });
 
     saveBtn.addEventListener('click', () => {
       const provider = providerSelect.value;
-      const config = {
-        apiKey: keyInput ? keyInput.value.trim() : '',
-        model: modelInput ? modelInput.value.trim() : '',
-        endpoint: endpointInput ? endpointInput.value.trim() : '',
-        deployment: azureDeploymentInput ? azureDeploymentInput.value.trim() : '',
-        apiVersion: azureVersionInput ? azureVersionInput.value.trim() : ''
-      };
+      const config = readConfigFromInputs();
 
       if (statusEl) {
         statusEl.textContent = 'Verifying credentials... Please wait.';
@@ -378,26 +333,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             statusEl.textContent = 'Key Verified & Saved!';
             statusEl.style.color = '#10b981';
           }
-          
-          chrome.storage.local.get(['contextos_provider_keys'], (res) => {
-            const providerKeys = res.contextos_provider_keys || {};
-            providerKeys[provider] = config;
-            
-            chrome.storage.local.set({
-              contextos_active_provider: provider,
-              contextos_provider_keys: providerKeys
-            }, () => {
-              setTimeout(() => {
-                if (statusEl) statusEl.classList.add('hidden');
-                refreshSettingsUI(provider, providerKeys);
-              }, 1000);
-            });
-          });
+          saveProviderConfig(provider, config);
         }
       });
     });
   }
 });
+
+// Ollama runs keyless; custom OpenAI-compatible endpoints may too.
+function isProviderConfigured(provider, providerKeys) {
+  const config = providerKeys[provider];
+  if (!config) return false;
+  if (provider === 'ollama' || provider === 'custom') return !!(config.apiKey || config.endpoint);
+  return !!config.apiKey;
+}
 
 function switchTab(tabId) {
   document.querySelectorAll('.nav-tab').forEach(t => {
@@ -423,11 +372,7 @@ document.querySelectorAll('.nav-tab').forEach(tab => {
       chrome.storage.local.get(['contextos_active_provider', 'contextos_provider_keys'], (res) => {
         const activeProvider = res.contextos_active_provider || 'openai';
         const providerKeys = res.contextos_provider_keys || {};
-        const hasConfig = providerKeys[activeProvider] && 
-                          (providerKeys[activeProvider].apiKey || 
-                           (activeProvider === 'ollama' && providerKeys[activeProvider].endpoint));
-        
-        if (!hasConfig) {
+        if (!isProviderConfigured(activeProvider, providerKeys)) {
           alert("Please configure and verify your API settings first.");
           switchTab('settings');
         } else {
@@ -696,7 +641,11 @@ async function loadContextsList() {
 
   list.querySelectorAll('.btn-delete').forEach(btn => {
     btn.addEventListener('click', async () => {
-      await deleteCapsule(btn.dataset.id);
+      try {
+        await deleteCapsule(btn.dataset.id);
+      } catch (err) {
+        alert('Delete failed: ' + err.message);
+      }
       loadContextsList();
     });
   });
@@ -825,12 +774,11 @@ async function viewContext(id) {
   }
 
   document.getElementById('view-project-name').addEventListener('change', async (e) => {
-    const caps = await getAllCapsules();
-    const idx = caps.findIndex(x => x.id === id);
-    if (idx !== -1) {
-      caps[idx].projectName = e.target.value;
-      await chrome.storage.local.set({ contextos_capsules: caps });
-      c.projectName = e.target.value; // update local ref
+    try {
+      const updated = await updateCapsule(id, { projectName: e.target.value });
+      c.projectName = updated.projectName; // update local ref
+    } catch (err) {
+      alert('Rename failed: ' + err.message);
     }
   });
 
