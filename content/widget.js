@@ -642,7 +642,7 @@ async function injectCapsuleFromWidget(capsule, item) {
     setTimeout(() => {
       closeFloatingMenu();
       restore();
-    }, 900);
+    }, 350);
   } else {
     restore();
     showFloatingToast((result && result.error) || 'Failed to inject context', 'error');

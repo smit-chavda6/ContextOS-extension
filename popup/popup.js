@@ -924,7 +924,7 @@ async function viewContext(id) {
     injectBtn.classList.add('is-done');
     injectBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> Injected';
     setStatus('Added to the chat box. Review it, then press send.', 'is-success');
-    setTimeout(() => window.close(), 1200);
+    setTimeout(() => window.close(), 350);
   });
 }
 

@@ -164,6 +164,21 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('inject falls back to paste when typing is ignored', inject.picky.success && inject.pickyGotPaste, JSON.stringify(inject.picky));
     check('inject into a textarea', inject.textarea === true && inject.textareaValue.startsWith('## Context') && inject.textareaValue.endsWith('draft'));
 
+    // Hyphens, underscores and markdown must not confuse the "did it land" check
+    const markdownHeavy = await evaluate(`(async () => {
+      const nl = String.fromCharCode(10);
+      const text = ['## Context for this conversation', '**Project:** offline-first Recipe_Planner', '- Use **bold** sparingly', '- Avoid co-located state', 'const merge_list = a - b;'].join(nl);
+      const box = document.querySelector('.ql-editor');
+      box.textContent = '';
+      const logs = [];
+      const info = console.info;
+      console.info = (...a) => logs.push(a.join(' '));
+      const res = await injectText(text);
+      console.info = info;
+      return { res, firstTry: logs.some(l => l.includes('typed: kept') && !l.includes('→')), copies: box.textContent.split('offline-first').length - 1 };
+    })()`);
+    check('markdown-heavy context lands on the first try, once', markdownHeavy.res.success && markdownHeavy.firstTry && markdownHeavy.copies === 1, JSON.stringify(markdownHeavy));
+
     // Rich editors that undo changes they don't accept, like ChatGPT's
     const tricky = await evaluate(`(async () => {
       const nl = String.fromCharCode(10);

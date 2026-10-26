@@ -45,17 +45,12 @@ function setCaret(editor, atStart) {
   sel.addRange(range);
 }
 
-// Rich editors (ProseMirror on Claude/ChatGPT, Quill on Gemini) sync the
-// page into their own model a moment after a change, and may undo changes
-// they don't accept, so each attempt is checked after a short pause.
-const settle = () => new Promise(r => setTimeout(r, 120));
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-// A plain line from the text that should appear in the editor once inserted
-// (markdown markers may be turned into formatting, so they're left out).
-function probeLine(text) {
-  return text.split('\n')
-    .map(line => line.replace(/[#*_`>|-]/g, '').trim())
-    .sort((a, b) => b.length - a.length)[0] || text.trim();
+// Text compared without whitespace or markdown markers: editors turn line
+// breaks into blocks and may turn "## " / "- " / "**" into formatting.
+function contentChars(text) {
+  return text.replace(/[\s#*_`>|-]/g, '');
 }
 
 const insertStrategies = {
@@ -64,8 +59,15 @@ const insertStrategies = {
     setCaret(editor, true);
     document.execCommand('insertText', false, text);
   },
-  // Line by line, like typing; for editors that reject or transform one
-  // large insert
+  // Editors parse a paste in one transaction
+  async paste(editor, text) {
+    setCaret(editor, true);
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  },
+  // Line by line, like typing; for editors that reject one large insert
+  // (can trigger markdown auto-formatting, so it comes after paste)
   async lines(editor, text) {
     setCaret(editor, true);
     const lines = text.split('\n');
@@ -73,13 +75,6 @@ const insertStrategies = {
       if (line) document.execCommand('insertText', false, line);
       if (i < lines.length - 1) document.execCommand('insertParagraph');
     });
-  },
-  // Editors parse a paste in one transaction
-  async paste(editor, text) {
-    setCaret(editor, true);
-    const data = new DataTransfer();
-    data.setData('text/plain', text);
-    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   },
   // Last resort for simple contenteditables; ProseMirror always reverts it
   async raw(editor, text) {
@@ -98,17 +93,18 @@ async function insertIntoEditor(editor, text) {
     return { ok: true, method: 'textarea' };
   }
 
-  const probe = probeLine(text);
-  const before = editorText(editor);
-  const alreadyHadProbe = before.includes(probe);
-  const kept = () => {
-    const now = editorText(editor);
-    return alreadyHadProbe ? now.length > before.length + probe.length : now.includes(probe);
-  };
+  const started = performance.now();
+  const before = contentChars(editorText(editor)).length;
+  const expected = contentChars(text).length;
+  const added = () => contentChars(editorText(editor)).length - before;
+  const kept = () => added() >= expected * 0.85;
 
-  const names = editor.classList.contains('ProseMirror')
-    ? ['typed', 'lines', 'paste']
-    : ['typed', 'lines', 'paste', 'raw'];
+  // ProseMirror (Claude, ChatGPT) syncs a change into its model shortly
+  // after it happens and silently undoes changes it rejects, so a success
+  // there is confirmed once more after a short pause. Other editors are
+  // checked immediately.
+  const proseMirror = editor.classList.contains('ProseMirror');
+  const names = proseMirror ? ['typed', 'paste', 'lines'] : ['typed', 'paste', 'lines', 'raw'];
   const tried = [];
   editor.focus();
 
@@ -118,17 +114,18 @@ async function insertIntoEditor(editor, text) {
     } catch (e) {
       // try the next one
     }
-    await settle();
+    if (!kept()) await wait(40); // some editors apply input asynchronously
+    if (kept() && proseMirror) await wait(80);
+
     if (kept()) {
       tried.push(`${name}: kept`);
       setCaret(editor, false);
-      console.info('[ContextOS] inject:', tried.join(' → '));
+      console.info(`[ContextOS] inject: ${tried.join(' → ')} (${Math.round(performance.now() - started)}ms)`);
       return { ok: true, method: name };
     }
-    // Something was inserted but not all of it: stop rather than add more
-    // on top (a second copy would be worse than a partial one)
-    if (editorText(editor).length !== before.length) {
-      tried.push(`${name}: partial`);
+    // Part of the text went in: stop rather than add a second copy on top
+    if (added() > expected * 0.05) {
+      tried.push(`${name}: partial (${added()}/${expected})`);
       console.warn('[ContextOS] inject:', tried.join(' → '));
       return { ok: false, partial: true };
     }
