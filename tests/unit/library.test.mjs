@@ -131,3 +131,13 @@ test('estimateTokens is roughly proportional to text length', () => {
   const long = fmt.ctx.estimateTokens('hello world '.repeat(100));
   assert.ok(short > 0 && long > short * 50);
 });
+
+test('sample library fixture imports cleanly', async () => {
+  const { readFileSync } = await import('fs');
+  const library = JSON.parse(readFileSync(new URL('../fixtures/sample-library.json', import.meta.url), 'utf8'));
+  const bg = await setup();
+  const r = await bg.send({ action: 'importCapsules', library });
+  assert.ok(r.success, r.error);
+  assert.equal(r.imported, 3);
+  assert.equal(r.skipped, 0);
+});

@@ -1,0 +1,106 @@
+{
+  "format": "contextos-library",
+  "version": 1,
+  "exportedAt": "2026-10-26T00:00:00.000Z",
+  "capsules": [
+    {
+      "id": "sample-recipe-app",
+      "createdAt": 1792800000000,
+      "updatedAt": 1792800000000,
+      "platform": "claude",
+      "sourceUrl": "https://claude.ai/",
+      "projectName": "Recipe Planner App",
+      "summary": "Building a weekly meal-planning web app that turns saved recipes into a shopping list.",
+      "goals": [
+        "Generate a weekly meal plan from saved recipes",
+        "Produce a merged shopping list grouped by aisle"
+      ],
+      "techStack": [
+        "React",
+        "TypeScript",
+        "Supabase"
+      ],
+      "constraints": [
+        "Must work offline on mobile",
+        "No paid third-party APIs"
+      ],
+      "decisions": [
+        "Use Supabase auth instead of a custom backend",
+        "Store recipes as structured JSON, not free text"
+      ],
+      "avoidList": [
+        "Redux",
+        "Class components"
+      ],
+      "openQuestions": [
+        "How to handle unit conversion between metric and imperial?"
+      ],
+      "codeVault": [
+        {
+          "filename": "mergeList.ts",
+          "language": "typescript",
+          "code": "export const mergeList = (items: Item[]) =>\n  Object.values(items.reduce((acc, i) => ({ ...acc, [i.name]: { ...i, qty: (acc[i.name]?.qty ?? 0) + i.qty } }), {}));",
+          "description": "Merges duplicate ingredients"
+        }
+      ],
+      "tone": "Concise, code-first answers",
+      "deadline": "Demo by end of November"
+    },
+    {
+      "id": "sample-cli-tool",
+      "createdAt": 1792454400000,
+      "updatedAt": 1792454400000,
+      "platform": "chatgpt",
+      "sourceUrl": "https://chatgpt.com/",
+      "projectName": "Log Analyzer CLI",
+      "summary": "A Rust command-line tool that summarizes nginx access logs.",
+      "goals": [
+        "Parse nginx logs at 1M lines/sec",
+        "Print top endpoints and error rates"
+      ],
+      "techStack": [
+        "Rust",
+        "clap",
+        "rayon"
+      ],
+      "constraints": [
+        "Single static binary"
+      ],
+      "decisions": [
+        "Use rayon for parallel parsing"
+      ],
+      "avoidList": [
+        "Regex for every line"
+      ],
+      "openQuestions": [],
+      "codeVault": [],
+      "tone": null,
+      "deadline": null
+    },
+    {
+      "id": "sample-old-context",
+      "createdAt": 1785542400000,
+      "updatedAt": 1785542400000,
+      "platform": "gemini",
+      "sourceUrl": "https://gemini.google.com/",
+      "projectName": "Old Portfolio Site (outdated)",
+      "summary": "Personal portfolio built months ago; used to test the outdated-context warning.",
+      "goals": [
+        "Show projects with screenshots"
+      ],
+      "techStack": [
+        "Astro",
+        "Tailwind"
+      ],
+      "constraints": [],
+      "decisions": [
+        "Deploy on Vercel"
+      ],
+      "avoidList": [],
+      "openQuestions": [],
+      "codeVault": [],
+      "tone": null,
+      "deadline": null
+    }
+  ]
+}
