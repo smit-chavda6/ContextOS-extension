@@ -1081,8 +1081,8 @@ function App() {
                                     type="text"
                                     placeholder={
                                       activeProvider === 'openai' ? 'gpt-4o-mini' :
-                                      activeProvider === 'anthropic' ? 'claude-3-5-sonnet' :
-                                      activeProvider === 'gemini' ? 'gemini-1.5-flash' :
+                                      activeProvider === 'anthropic' ? 'claude-haiku-5-5' :
+                                      activeProvider === 'gemini' ? 'gemini-flash-latest' :
                                       activeProvider === 'deepseek' ? 'deepseek-chat' : 'llama3'
                                     }
                                     className="w-full bg-[var(--bg-card)] border border-[var(--border)] p-2 text-xs text-[var(--text-main)] rounded-none outline-none focus:border-[var(--border-focus)] transition-colors font-mono"

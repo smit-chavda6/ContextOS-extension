@@ -13,7 +13,7 @@ const destFile = join(destDir, 'contextos.zip');
 
 const INCLUDE = ['background', 'content', 'fonts', 'icons', 'popup', 'utils', 'manifest.json'];
 // Dev-only files that must not ship in the extension.
-const EXCLUDE = new Set(['popup/mock-extension.js', 'icons/generate_icons.html']);
+const EXCLUDE = new Set(['icons/generate_icons.html']);
 
 console.log('Packaging ContextOS Extension...');
 console.log(`Workspace root: ${rootDir}`);
