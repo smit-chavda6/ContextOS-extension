@@ -4,24 +4,70 @@ function isVisible(el) {
   return !!el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
 }
 
-// The visible chat input for the current platform, or a generic fallback
-// (first visible contenteditable or textarea) if the site changed its markup.
-function getEditorElement() {
+// How sure we are that this input is the one the user is looking at:
+// 3 = it's what is actually drawn on screen at its position (hit test),
+// 2 = rendered, not hidden or transparent, and inside the viewport,
+// 1 = takes up space, 0 = not shown at all.
+// Sites keep extra inputs in the page (ChatGPT keeps a hidden composer for
+// "new chat"), so "first match in the page" can be the wrong one.
+function onScreenScore(el) {
+  if (!isVisible(el)) return 0;
+  if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })) return 1;
+  const r = el.getBoundingClientRect();
+  if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return 1;
+  const x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
+  const y = Math.min(Math.max(r.top + Math.min(r.height / 2, 20), 0), window.innerHeight - 1);
+  const hit = document.elementFromPoint(x, y);
+  return hit && (hit === el || el.contains(hit)) ? 3 : 2;
+}
+
+function pickOnScreen(candidates) {
+  // The input the user clicked into wins
+  const active = document.activeElement;
+  const focused = candidates.find(el => el === active || el.contains(active));
+  if (focused && onScreenScore(focused) > 0) return focused;
+  let best = null;
+  let bestScore = 0;
+  for (const el of candidates) {
+    const score = onScreenScore(el);
+    if (score > bestScore) {
+      best = el;
+      bestScore = score;
+      if (score === 3) break;
+    }
+  }
+  return best;
+}
+
+let cachedEditor = null;
+let cachedEditorAt = 0;
+
+// The chat input the user sees for the current platform, or a generic
+// fallback (any visible contenteditable or textarea) if the site changed
+// its markup. The token counter and page observer call this often, so the
+// result is reused for half a second; inject asks for a fresh lookup.
+function getEditorElement({ fresh = false } = {}) {
+  if (!fresh && cachedEditor && cachedEditor.isConnected && performance.now() - cachedEditorAt < 500) {
+    return cachedEditor;
+  }
+  cachedEditor = findEditorElement();
+  cachedEditorAt = performance.now();
+  return cachedEditor;
+}
+
+function findEditorElement() {
   const platform = detectPlatform();
+  if (!platform) return null;
   const known = {
     claude: '[contenteditable="true"][data-testid="chat-input"], div.ProseMirror[contenteditable="true"]',
     chatgpt: '#prompt-textarea[contenteditable="true"], div.ProseMirror[contenteditable="true"], #prompt-textarea',
     gemini: '.ql-editor',
     deepseek: 'textarea'
   }[platform];
-  if (known) {
-    // A site can keep hidden fallback inputs around; use the one on screen
-    const matches = [...document.querySelectorAll(known)];
-    const editor = matches.find(isVisible) || matches[0];
-    if (editor) return editor;
-  }
-  if (!platform) return null;
-  return [...document.querySelectorAll('[contenteditable="true"], textarea')].find(isVisible) || null;
+  const matches = known ? [...document.querySelectorAll(known)] : [];
+  return pickOnScreen(matches)
+    || pickOnScreen([...document.querySelectorAll('[contenteditable="true"], textarea')])
+    || null;
 }
 
 function editorText(editor) {
@@ -137,7 +183,7 @@ async function insertIntoEditor(editor, text) {
 
 async function injectText(text) {
   if (!detectPlatform()) return { success: false, error: 'Unsupported platform' };
-  const editor = getEditorElement();
+  const editor = getEditorElement({ fresh: true });
   if (!editor) return { success: false, error: 'Could not find the chat input on this page' };
   const result = await insertIntoEditor(editor, text);
   if (result.ok) return { success: true };

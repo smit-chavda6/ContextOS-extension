@@ -164,6 +164,56 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('inject falls back to paste when typing is ignored', inject.picky.success && inject.pickyGotPaste, JSON.stringify(inject.picky));
     check('inject into a textarea', inject.textarea === true && inject.textareaValue.startsWith('## Context') && inject.textareaValue.endsWith('draft'));
 
+    // Pages that keep a second, hidden chat input (ChatGPT keeps one for
+    // "new chat") must not receive the context
+    const target = await evaluate(`(async () => {
+      const box = document.querySelector('.ql-editor');
+      box.textContent = '';
+      const results = {};
+      const hiddenStyles = {
+        'visibility hidden': 'visibility:hidden',
+        'transparent': 'opacity:0',
+        'off-screen': 'position:fixed; left:-5000px; top:0; width:400px; height:60px',
+        'covered by the page': 'position:fixed; left:20px; top:20px; width:300px; height:40px'
+      };
+      for (const [label, css] of Object.entries(hiddenStyles)) {
+        const decoy = document.createElement('div');
+        decoy.className = 'ql-editor';
+        decoy.contentEditable = 'true';
+        decoy.style.cssText = css + '; min-height:40px;';
+        document.body.insertBefore(decoy, document.body.firstChild); // first in the page
+        let cover = null;
+        if (label === 'covered by the page') {
+          cover = document.createElement('div');
+          cover.style.cssText = 'position:fixed; left:0; top:0; width:400px; height:100px; background:#333; z-index:5';
+          document.body.appendChild(cover);
+        }
+        box.textContent = '';
+        await injectText('## Context for this conversation' + String.fromCharCode(10) + 'Project ' + label);
+        results[label] = { visibleGotIt: box.textContent.includes('Project ' + label), decoyEmpty: decoy.textContent === '' };
+        decoy.remove();
+        cover && cover.remove();
+      }
+
+      // The input the user clicked into wins over other visible ones
+      const second = document.createElement('div');
+      second.className = 'ql-editor';
+      second.contentEditable = 'true';
+      second.style.cssText = 'min-height:40px; border:1px solid #999';
+      document.querySelector('main').appendChild(second);
+      box.textContent = '';
+      second.focus();
+      await injectText('## Context for this conversation' + String.fromCharCode(10) + 'Focused project');
+      results.focused = { focusedGotIt: second.textContent.includes('Focused project'), otherEmpty: box.textContent === '' };
+      second.remove();
+      box.textContent = '';
+      return results;
+    })()`);
+    for (const [label, r] of Object.entries(target)) {
+      const ok = label === 'focused' ? r.focusedGotIt && r.otherEmpty : r.visibleGotIt && r.decoyEmpty;
+      check(`inject targets the input on screen (hidden one: ${label})`, ok, JSON.stringify(r));
+    }
+
     // Hyphens, underscores and markdown must not confuse the "did it land" check
     const markdownHeavy = await evaluate(`(async () => {
       const nl = String.fromCharCode(10);
