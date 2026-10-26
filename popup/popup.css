@@ -525,3 +525,57 @@ body.light .select-input:focus {
 .inject-sections .detail-label { margin-bottom: 8px; }
 .inject-estimate { font-size: 10px; color: var(--text-muted); margin-top: 8px; }
 .widget-settings { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+/* Extraction loading state */
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 0 8px;
+}
+.loading-panel .spinner {
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+  margin-bottom: 12px;
+}
+.loading-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 18px;
+  color: var(--text-main);
+}
+.loading-step {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-height: 1.5em;
+  max-width: 280px;
+}
+.loading-elapsed {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  min-height: 1.4em;
+}
+.loading-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-width: 260px;
+  margin: 8px 0 4px;
+  opacity: 0.8;
+}
+.loading-cancel {
+  width: auto;
+  padding: 8px 22px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}

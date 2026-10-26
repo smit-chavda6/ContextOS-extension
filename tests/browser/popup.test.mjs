@@ -90,6 +90,27 @@ await runBrowserTest(async (check, { evaluate, clickEl, navigate, screenshot }) 
   check('confirmed inject goes through', await evaluate(`window.__tabMessages.some(m => m.action === 'injectText')`));
   check('"don\'t warn again" remembered', await evaluate(`(window.__store.skipped_stale_capsules || []).includes('stale')`));
 
+  // Loading screen: spinner animates, step text, cancel ignores a late result
+  await navigate('/popup/popup.html', 1200);
+  await evaluate(`(() => {
+    const orig = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = (msg, cb) => msg.action === 'extractContext'
+      ? setTimeout(() => cb({ success: true, data: { projectName: 'LATE' }, usage: {} }), 2500)
+      : orig(msg, cb);
+  })()`);
+  await clickEl(`document.querySelector('.nav-tab[data-tab="extract"]')`);
+  await sleep(200);
+  await clickEl($('#btn-extract'));
+  await sleep(600);
+  check('loading screen shown', await evaluate(`!${$('#state-loading')}.classList.contains('hidden')`));
+  check('spinner animates', await evaluate(`getComputedStyle(document.querySelector('#state-loading .spinner')).animationName === 'spin'`));
+  check('loading shows the current step', await evaluate(`${$('#loading-step')}.textContent === 'Analyzing 1 message with OpenAI…'`));
+  await sleep(1600);
+  check('loading shows elapsed time', await evaluate(`/[0-9]+s elapsed/.test(${$('#loading-elapsed')}.textContent)`));
+  await clickEl($('#btn-cancel-extract'));
+  await sleep(1200);
+  check('cancel returns to the start screen and ignores the late result', await evaluate(`!${$('#state-idle')}.classList.contains('hidden') && ${$('#state-result')}.classList.contains('hidden')`));
+
   // Extraction: usage shown, update existing offered for the same chat
   await navigate('/popup/popup.html', 1200);
   await clickEl(`document.querySelector('.nav-tab[data-tab="extract"]')`);

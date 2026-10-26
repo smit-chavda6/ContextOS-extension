@@ -38,11 +38,15 @@
         </button>
       </div>
 
-      <div id="state-loading" class="state hidden animated">
-        <div class="spinner-container">
-          <div class="spinner"></div>
+      <div id="state-loading" class="state hidden animated" role="status" aria-live="polite">
+        <div class="loading-panel">
+          <div class="spinner" aria-hidden="true"></div>
+          <div id="loading-title" class="loading-title">Extracting context</div>
+          <div id="loading-step" class="loading-step">Reading the conversation…</div>
+          <div id="loading-elapsed" class="loading-elapsed"></div>
+          <p class="loading-hint">Long chats are processed in parts and can take a minute or two.</p>
+          <button id="btn-cancel-extract" class="btn-secondary loading-cancel">Cancel</button>
         </div>
-        <p class="hint">Analyzing architecture...</p>
       </div>
 
       <div id="state-result" class="state hidden animated">

@@ -452,11 +452,46 @@ document.getElementById('btn-extract-deep').addEventListener('click', () => extr
 document.getElementById('btn-retry').addEventListener('click', () => extractContext(lastMode));
 document.getElementById('btn-retry-error').addEventListener('click', () => extractContext(lastMode));
 
+// ── Extraction loading screen: current step, elapsed time, cancel ──
+let loadingTimer = null;
+let extractionRun = 0; // bumped by Cancel so a late result is ignored
+
+function providerLabel(id) {
+  const option = document.querySelector(`#settings-provider option[value="${id}"]`);
+  return option ? option.textContent.split(' (')[0] : 'the AI provider';
+}
+
+function setLoadingStep(text) {
+  document.getElementById('loading-step').textContent = text;
+}
+
+function showLoading(mode) {
+  document.getElementById('loading-title').textContent = mode === 'deep' ? 'Deep extraction' : 'Extracting context';
+  setLoadingStep('Reading the conversation…');
+  const elapsedEl = document.getElementById('loading-elapsed');
+  elapsedEl.textContent = '';
+  const started = Date.now();
+  clearInterval(loadingTimer);
+  loadingTimer = setInterval(() => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    elapsedEl.textContent = seconds >= 2 ? `${seconds}s elapsed` : '';
+  }, 1000);
+  showState('loading');
+}
+
+document.getElementById('btn-cancel-extract').addEventListener('click', () => {
+  // The request already sent keeps running in the background; its result is dropped.
+  extractionRun++;
+  showState('idle');
+});
+
 async function extractContext(mode = 'normal') {
   if (typeof mode !== 'string') mode = lastMode;
   lastMode = mode;
-  
-  showState('loading');
+  const run = ++extractionRun;
+  const cancelled = () => run !== extractionRun;
+
+  showLoading(mode);
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -469,11 +504,16 @@ async function extractContext(mode = 'normal') {
       error: 'Communication failed: ' + err.message,
       messages: []
     }));
-    
+    if (cancelled()) return;
+
     if (chatResult.error || !chatResult.messages || chatResult.messages.length === 0) {
       showError(chatResult.error || 'Could not read the chat. Make sure you have an active conversation on this page.');
       return;
     }
+
+    const { contextos_active_provider: provider } = await chrome.storage.local.get('contextos_active_provider');
+    const count = chatResult.messages.length;
+    setLoadingStep(`Analyzing ${count} message${count === 1 ? '' : 's'} with ${providerLabel(provider || 'openai')}…`);
 
     const extracted = await new Promise((resolve) => {
       chrome.runtime.sendMessage({
@@ -489,6 +529,8 @@ async function extractContext(mode = 'normal') {
         }
       });
     });
+
+    if (cancelled()) return;
 
     if (!extracted.success) {
       showError('AI extraction failed. ' + extracted.error);
@@ -510,7 +552,7 @@ async function extractContext(mode = 'normal') {
     showResult(extracted.data, extracted.usage, existing);
 
   } catch (err) {
-    showError(err.message || 'Something went wrong.');
+    if (!cancelled()) showError(err.message || 'Something went wrong.');
   }
 }
 
@@ -570,6 +612,7 @@ function showError(message) {
 }
 
 function showState(name) {
+  if (name !== 'loading') clearInterval(loadingTimer);
   ['idle', 'loading', 'result', 'error', 'saved'].forEach(s => {
     const el = document.getElementById(`state-${s}`);
     if (el) el.classList.toggle('hidden', s !== name);
