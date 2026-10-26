@@ -109,4 +109,72 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     await evaluate(`chrome.storage.local.set({ contextos_hidden_platforms: ['gemini'] })`);
     await sleep(200);
     check('widget hides for a hidden platform', await evaluate(`getComputedStyle(document.getElementById('contextos-root')).display === 'none'`));
+
+    // ── Injection into different kinds of chat inputs ──
+    const inject = await evaluate(`(() => {
+      const nl = String.fromCharCode(10);
+      const text = ['## Context for this conversation', '', '**Project:** Demo', '- Goal one', '---'].join(nl);
+      const results = {};
+      const box = document.querySelector('.ql-editor');
+
+      // 1. normal contenteditable with a draft: context goes first, draft kept
+      box.textContent = 'my draft';
+      results.normal = injectText(text);
+      results.normalText = box.innerText;
+
+      // 2. editor that ignores typed input but handles paste (like some rich editors)
+      const picky = document.createElement('div');
+      picky.className = 'ql-editor picky';
+      picky.contentEditable = 'true';
+      picky.addEventListener('beforeinput', e => e.preventDefault());
+      picky.addEventListener('paste', e => { e.preventDefault(); picky.textContent += e.clipboardData.getData('text/plain'); });
+      box.replaceWith(picky);
+      results.picky = injectText(text);
+      results.pickyGotPaste = picky.textContent.includes('Project:** Demo');
+      picky.replaceWith(box);
+
+      // 3. plain textarea input
+      const ta = document.createElement('textarea');
+      ta.value = 'draft';
+      box.replaceWith(ta);
+      const origDetect = detectPlatform;
+      results.textarea = insertIntoEditor(ta, text);
+      results.textareaValue = ta.value;
+      ta.replaceWith(box);
+      return results;
+    })()`);
+    check('inject into a contenteditable puts context before the draft', inject.normal.success && inject.normalText.startsWith('## Context') && inject.normalText.trim().endsWith('my draft'), JSON.stringify(inject.normal));
+    check('inject falls back to paste when typing is ignored', inject.picky.success && inject.pickyGotPaste, JSON.stringify(inject.picky));
+    check('inject into a textarea', inject.textarea === true && inject.textareaValue.startsWith('## Context') && inject.textareaValue.endsWith('draft'));
+
+    check('token estimate leaves out the draft', await evaluate(`(() => {
+      const box = document.querySelector('.ql-editor');
+      document.querySelector('main').appendChild(box);
+      box.textContent = 'UNIQUEDRAFTWORD '.repeat(50);
+      return !conversationTextForCount().includes('UNIQUEDRAFTWORD');
+    })()`));
+
+    // ── A widget left by an earlier copy is replaced ──
+    const replaced = await evaluate(`(() => {
+      document.getElementById('contextos-root').dataset.owner = 'old-copy';
+      uiRoot = null;
+      getUIRoot();
+      const hosts = document.querySelectorAll('contextos-root');
+      return hosts.length === 1 && hosts[0].dataset.owner === CONTEXTOS_INSTANCE;
+    })()`);
+    check('a dead widget from an earlier copy is replaced', replaced);
+
+    // ── Extension reloaded without refreshing the tab: this copy shuts down ──
+    await evaluate(`(() => {
+      injectFloatingUI();
+      const dead = () => { throw new Error('Extension context invalidated.'); };
+      chrome.runtime.id = undefined;
+      chrome.runtime.sendMessage = dead;
+      chrome.storage.local.get = dead;
+      chrome.storage.local.set = dead;
+      document.querySelector('main').appendChild(document.createElement('p')); // page change → observer
+    })()`);
+    await sleep(1500);
+    check('orphaned copy removes its widget', await evaluate(`!document.getElementById('contextos-root') && contextosStopped === true`));
+    check('orphaned copy stops its page listeners', await evaluate(`contextosListeners.signal.aborted === true`));
 });

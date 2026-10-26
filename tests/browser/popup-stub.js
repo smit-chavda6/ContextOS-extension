@@ -56,6 +56,7 @@
     storage: { local: { get, set, remove: (k, cb) => { [].concat(k).forEach(x => delete store[x]); cb && cb(); } }, onChanged: { addListener: fn => listeners.push(fn) } },
     tabs: {
       query: async () => [{ id: 7, url: 'https://claude.ai/chat/abc?ref=x' }],
+      get: async (id) => ({ id, status: 'complete', url: 'https://claude.ai/chat/abc?ref=x' }),
       sendMessage: async (tabId, msg) => {
         window.__tabMessages.push(msg);
         if (msg.action === 'extractChat') return { platform: 'claude', chatTitle: 'Chat', url: 'https://claude.ai/chat/abc', messages: [{ role: 'user', content: 'hello hello' }] };

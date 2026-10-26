@@ -19,6 +19,20 @@ let lastTokenCount = 0;
 // recount: false skips re-reading the conversation (a full DOM scan) and
 // only re-renders the ring/tooltip/badges from the last count. The 1s
 // timer tick uses that; real recounts come from DOM mutations or API data.
+// Text of the chat area for the token estimate. Uses textContent (no
+// layout pass, unlike innerText or running the message extractors) and
+// leaves out the user's own draft in the composer.
+function conversationTextForCount() {
+  const root = document.querySelector('main') || document.body;
+  let text = root.textContent || '';
+  const editor = getEditorElement();
+  if (editor && root.contains(editor)) {
+    const draft = editor.value ?? editor.textContent ?? '';
+    if (draft) text = text.replace(draft, '');
+  }
+  return text;
+}
+
 function updateTokenTracking({ recount = true } = {}) {
   const platform = detectPlatform();
 
@@ -26,12 +40,7 @@ function updateTokenTracking({ recount = true } = {}) {
     if (platform === 'claude' && apiConversationTokens !== null) {
       lastTokenCount = apiConversationTokens;
     } else {
-      const chatResult = extractChat();
-      let totalText = '';
-      if (chatResult && chatResult.messages) {
-        totalText = chatResult.messages.map(m => m.content).join(' ');
-      }
-      lastTokenCount = estimateTokens(totalText);
+      lastTokenCount = estimateTokens(conversationTextForCount());
     }
   }
   const tokenCount = lastTokenCount;
@@ -351,19 +360,20 @@ function removeInputCounter() {
 }
 
 function setupInputListener() {
+  const listenerOptions = { signal: contextosListeners.signal };
   document.addEventListener('input', (e) => {
     const editor = getEditorElement();
     if (editor && (e.target === editor || editor.contains(e.target))) {
       updateInputCounter();
     }
-  });
+  }, listenerOptions);
 
   document.addEventListener('focusin', (e) => {
     const editor = getEditorElement();
     if (editor && (e.target === editor || editor.contains(e.target))) {
       updateInputCounter();
     }
-  });
+  }, listenerOptions);
   
   document.addEventListener('focusout', (e) => {
     const editor = getEditorElement();
@@ -376,12 +386,12 @@ function setupInputListener() {
         }
       }, 200);
     }
-  });
+  }, listenerOptions);
 
   // Scroll (captured from every scrollable element) and resize only need to
   // move a visible counter, at most once per frame.
-  window.addEventListener('resize', scheduleCounterReposition);
-  window.addEventListener('scroll', scheduleCounterReposition, true);
+  window.addEventListener('resize', scheduleCounterReposition, listenerOptions);
+  window.addEventListener('scroll', scheduleCounterReposition, { ...listenerOptions, capture: true });
 }
 
 let counterRepositionFrame = null;
@@ -419,6 +429,7 @@ function startMessageObserver() {
   observedRoot = target;
 
   const observer = new MutationObserver((mutations) => {
+    if (teardownIfOrphaned()) return;
     let shouldUpdate = false;
     const editor = getEditorElement();
     for (const mutation of mutations) {
@@ -442,3 +453,8 @@ function startMessageObserver() {
   });
   messageObserver = observer;
 }
+
+onContextosTeardown(() => {
+  if (messageObserver) messageObserver.disconnect();
+  clearTimeout(updateTimeout);
+});

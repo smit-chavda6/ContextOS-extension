@@ -82,10 +82,17 @@ let uiRoot = null;
 function getUIRoot() {
   if (uiRoot) return uiRoot;
   let host = document.getElementById('contextos-root');
+  // A widget left by an earlier copy of the extension (reloaded without
+  // refreshing the tab) can't work anymore; replace it.
+  if (host && host.dataset.owner !== CONTEXTOS_INSTANCE) {
+    host.remove();
+    host = null;
+  }
   if (!host) {
     // Custom tag so generic page rules (div {...}) don't match the host
     host = document.createElement('contextos-root');
     host.id = 'contextos-root';
+    host.dataset.owner = CONTEXTOS_INSTANCE;
     document.body.appendChild(host);
   }
   uiRoot = host.shadowRoot || host.attachShadow({ mode: 'open' });
@@ -268,6 +275,7 @@ function injectFloatingUI() {
   `;
   
   toggleBtn.onclick = () => {
+    if (teardownIfOrphaned()) return;
     if (menu.style.display === 'none') {
       openFloatingMenu('inject');
     } else {
@@ -281,13 +289,13 @@ function injectFloatingUI() {
     if (!path.includes(menu) && !path.includes(toggleBtn)) {
       closeFloatingMenu();
     }
-  });
+  }, { signal: contextosListeners.signal });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && menu.style.display === 'block') {
       closeFloatingMenu({ returnFocus: true });
     }
-  });
+  }, { signal: contextosListeners.signal });
 
   container.appendChild(menu);
   

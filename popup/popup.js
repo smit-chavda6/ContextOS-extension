@@ -55,6 +55,13 @@ const initTheme = () => {
 initTheme();
 
 async function ensureContentScript(tabId) {
+  // A tab that's still loading gets its content scripts from the manifest
+  // shortly; injecting them now as well would run two copies.
+  for (let i = 0; i < 12; i++) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab || tab.status !== 'loading') break;
+    await new Promise(r => setTimeout(r, 250));
+  }
   try {
     await chrome.tabs.sendMessage(tabId, { action: 'ping' });
     return true;

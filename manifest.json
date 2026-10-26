@@ -53,6 +53,7 @@
       "js": [
         "utils/dom.js",
         "utils/capsule-format.js",
+        "content/lifecycle.js",
         "content/extractors/claude.js",
         "content/extractors/chatgpt.js",
         "content/extractors/gemini.js",

@@ -83,7 +83,7 @@ function updateClaudeUsageUI() {
 
 function setupBridgeListener() {
   window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || teardownIfOrphaned()) return;
     
     if (event.data && event.data.type === 'CONTEXTOS_CLAUDE_USAGE') {
       claudeUsageMetrics = event.data.data;
@@ -92,11 +92,12 @@ function setupBridgeListener() {
     } else if (event.data && event.data.type === 'CONTEXTOS_CLAUDE_CONVERSATION') {
       updateClaudeTokenTrackingFromApi(event.data.data);
     }
-  });
+  }, { signal: contextosListeners.signal });
 
   // Track URL changes in SPAs to reset/recalculate, and tick cache timer
   let lastUrl = window.location.href;
-  setInterval(() => {
+  const tick = setInterval(() => {
+    if (teardownIfOrphaned()) return;
     if (window.location.href !== lastUrl) {
       lastUrl = window.location.href;
       apiConversationTokens = null; // Clear cached API tokens for the new chat!
@@ -116,6 +117,7 @@ function setupBridgeListener() {
       updateTokenTracking({ recount: false });
     }
   }, 1000);
+  onContextosTeardown(() => clearInterval(tick));
 
   // Ping bridge script that we are ready to receive cached data
   window.postMessage({ type: 'CONTEXTOS_CONTENT_SCRIPT_READY' }, window.location.origin);

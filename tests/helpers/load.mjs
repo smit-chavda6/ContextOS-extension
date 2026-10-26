@@ -79,7 +79,7 @@ export function loadContentScripts({ href, cookie = '', fetch, domMessages = [],
   };
   const window = { location: new URL(href), addEventListener() {}, postMessage() {}, getSelection: () => null };
   const ctx = {
-    console: quietConsole, AbortSignal, URL, Response, setTimeout, clearTimeout, setInterval: () => 0, structuredClone,
+    console: quietConsole, AbortSignal, AbortController, URL, Response, setTimeout, clearTimeout, setInterval: () => 0, structuredClone,
     document, window, sessionStorage: { getItem: () => null, setItem() {} },
     fetch: (...args) => fetch(...args),
     chrome: {

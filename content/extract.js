@@ -26,11 +26,12 @@ function extractChat() {
   }
 
   messages = messages.filter(m => m.content && m.content.length > 10);
-  
-  let chatTitle = document.title || '';
-  chatTitle = chatTitle.replace(/\s*[-–|·]\s*(ChatGPT|Claude(\.ai)?|Gemini|Google Gemini|DeepSeek)\s*/gi, '').trim();
 
-  return { platform, chatTitle, messages, url: window.location.href, extractedAt: Date.now() };
+  return { platform, chatTitle: getChatTitle(), messages, url: window.location.href, extractedAt: Date.now() };
+}
+
+function getChatTitle() {
+  return (document.title || '').replace(/\s*[-–|·]\s*(ChatGPT|Claude(\.ai)?|Gemini|Google Gemini|DeepSeek)\s*/gi, '').trim();
 }
 
 // ── Conversation data from the platforms' own APIs ──
@@ -143,19 +144,20 @@ const API_EXTRACTORS = {
 
 // Used when building a capsule (not by the live token counter, which stays
 // on the cheap synchronous DOM read).
+// The site's own data is tried first; the page is only scanned (the
+// expensive part on long chats) when that fails.
 async function extractChatFull() {
-  const domResult = extractChat();
-  const apiExtractor = API_EXTRACTORS[domResult.platform];
-  if (!apiExtractor) return domResult;
+  const platform = detectPlatform();
+  const apiExtractor = API_EXTRACTORS[platform];
+  if (!apiExtractor) return extractChat();
 
   try {
     const messages = await apiExtractor();
     if (messages && messages.length > 0) {
-      const { error, ...rest } = domResult;
-      return { ...rest, messages, source: 'api' };
+      return { platform, chatTitle: getChatTitle(), messages, url: window.location.href, extractedAt: Date.now(), source: 'api' };
     }
   } catch (err) {
     console.warn('[ContextOS] API extraction failed, using page content instead:', err.message);
   }
-  return { ...domResult, source: 'dom' };
+  return { ...extractChat(), source: 'dom' };
 }
