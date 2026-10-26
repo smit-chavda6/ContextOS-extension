@@ -119,8 +119,8 @@ test('findCapsuleForUrl ignores query string, hash and trailing slash', () => {
 });
 
 test('formatUsage', () => {
-  assert.equal(fmt.ctx.formatUsage({ inputTokens: 1200, outputTokens: 30, requests: 1 }), '1,200 in / 30 out tokens');
-  assert.equal(fmt.ctx.formatUsage({ inputTokens: 5, outputTokens: 1, requests: 3 }), '5 in / 1 out tokens · 3 requests');
+  assert.equal(fmt.ctx.formatUsage({ inputTokens: 1200, outputTokens: 30, requests: 1 }), '1,200 in · 30 out');
+  assert.equal(fmt.ctx.formatUsage({ inputTokens: 5, outputTokens: 1, requests: 3 }), '5 in · 1 out · 3 calls');
   assert.equal(fmt.ctx.formatUsage({ inputTokens: 0, outputTokens: 0 }), '');
   assert.equal(fmt.ctx.formatUsage(undefined), '');
 });

@@ -47,6 +47,21 @@ await runBrowserTest(async (check, { evaluate, clickEl, navigate, screenshot }) 
   check('import result reported', await evaluate(`${$('#custom-alert-message')}.textContent.includes('Imported 2 contexts') && ${$('#custom-alert-message')}.textContent.includes('1 skipped')`));
   await clickEl($('#btn-custom-alert-ok'));
 
+  // Delete asks first; cancelling keeps the context
+  await clickEl(`document.querySelector('.capsule-item[data-id="stale"] .btn-delete')`);
+  await sleep(200);
+  check('delete asks for confirmation', await evaluate(`!${$('#custom-confirm')}.classList.contains('hidden') && ${$('#custom-confirm-message')}.textContent.includes('Stale Project')`));
+  await clickEl($('#btn-custom-confirm-cancel'));
+  await sleep(200);
+  check('cancelled delete sends nothing', await evaluate(`!window.__sent.some(m => m.action === 'deleteCapsule')`));
+
+  // Empty search shows a message
+  await evaluate(`(() => { const i = ${$('#search-contexts')}; i.value = 'zzzz-no-match'; i.dispatchEvent(new Event('input')); })()`);
+  await sleep(100);
+  check('no-match search shows a message', await evaluate(`!${$('#contexts-empty')}.classList.contains('hidden') && ${$('#contexts-empty')}.textContent.includes('No contexts match')`));
+  await evaluate(`(() => { const i = ${$('#search-contexts')}; i.value = ''; i.dispatchEvent(new Event('input')); })()`);
+  await sleep(300);
+
   // Search uses the background ranking
   await evaluate(`(() => { const i = ${$('#search-contexts')}; i.value = 'old'; i.dispatchEvent(new Event('input')); })()`);
   await sleep(700);
@@ -117,11 +132,27 @@ await runBrowserTest(async (check, { evaluate, clickEl, navigate, screenshot }) 
   await sleep(200);
   await clickEl($('#btn-extract'));
   await sleep(800);
-  check('extraction result shows token usage', await evaluate(`${$('#result-preview')}.innerText.includes('5,000 in / 700 out tokens · 2 requests')`));
+  check('extraction result shows token usage', await evaluate(`${$('#result-preview')}.innerText.includes('5,000 in · 700 out · 2 calls')`));
   check('update-existing offered for a saved chat', await evaluate(`!${$('#btn-update-existing')}.classList.contains('hidden') && ${$('#btn-update-existing')}.textContent.includes('Fresh Project')`));
   check('save becomes "Save as New"', await evaluate(`${$('#btn-save-label')}.textContent === 'Save as New'`));
   await clickEl($('#btn-update-existing'));
   await sleep(300);
   check('update sends replaceId', await evaluate(`window.__sent.some(m => m.action === 'saveCapsule' && m.capsule.replaceId === 'fresh')`));
   check('saved state shown', await evaluate(`${$('#saved-summary')}.textContent.startsWith('Updated:')`));
+  check('tabs stay visible after saving', await evaluate(`${$('.nav')}.getBoundingClientRect().top >= 0 && window.scrollY === 0`));
+  await clickEl($('#btn-saved-library'));
+  await sleep(400);
+  check('"Open Library" goes to the library', await evaluate(`!${$('#tab-contexts')}.classList.contains('hidden')`));
+
+  // Error state: one clean message and a way back
+  await navigate('/popup/popup.html', 1200);
+  await evaluate(`(() => { const o = chrome.runtime.sendMessage; chrome.runtime.sendMessage = (m, cb) => m.action === 'extractContext' ? setTimeout(() => cb({ success: false, error: 'Extraction failed: boom' }), 50) : o(m, cb); })()`);
+  await clickEl(`document.querySelector('.nav-tab[data-tab="extract"]')`);
+  await sleep(200);
+  await clickEl($('#btn-extract'));
+  await sleep(500);
+  check('error message shown once', await evaluate(`${$('#error-message')}.textContent === 'Extraction failed: boom'`));
+  await clickEl($('#btn-error-back'));
+  await sleep(200);
+  check('error Back returns to start', await evaluate(`!${$('#state-idle')}.classList.contains('hidden')`));
 }, { width: 380, height: 640 });

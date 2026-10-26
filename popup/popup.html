@@ -67,7 +67,8 @@
           <svg class="icon" style="color:var(--danger); width: 24px; height:24px; margin-bottom:16px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           <p id="error-message" class="error-text"></p>
         </div>
-        <button id="btn-retry-error" class="btn-secondary">Try Again</button>
+        <button id="btn-retry-error" class="btn-primary">Try Again</button>
+        <button id="btn-error-back" class="btn-secondary">Back</button>
       </div>
 
       <div id="state-saved" class="state hidden animated">
@@ -76,6 +77,8 @@
           <p class="success-text">Context securely stored.</p>
           <div id="saved-summary" class="summary-title"></div>
         </div>
+        <button id="btn-saved-library" class="btn-primary">Open Library</button>
+        <button id="btn-saved-done" class="btn-secondary">Done</button>
       </div>
     </div>
 
@@ -90,7 +93,7 @@
         <input type="file" id="import-library-file" accept="application/json,.json" class="hidden">
       </div>
       <div id="contexts-list"></div>
-      <p id="contexts-empty" class="hint hidden">No contexts found.</p>
+      <p id="contexts-empty" class="hint hidden"></p>
     </div>
 
     <div id="tab-settings" class="tab-content hidden animated">

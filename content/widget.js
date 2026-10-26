@@ -27,13 +27,13 @@ let widgetSide = 'right';
 function applyWidgetSettings({ side, hiddenPlatforms }) {
   const host = document.getElementById('contextos-root');
   if (hiddenPlatforms !== undefined && host) {
-    host.style.display = (hiddenPlatforms || []).includes(detectPlatform()) ? 'none' : '';
+    host.toggleAttribute('data-hidden', (hiddenPlatforms || []).includes(detectPlatform()));
   }
   if (side !== undefined) {
     widgetSide = side === 'left' ? 'left' : 'right';
     const near = widgetSide;
     const far = widgetSide === 'left' ? 'right' : 'left';
-    ['contextos-floating-ui', 'contextos-toast-container', 'contextos-archive-suggestion'].forEach(id => {
+    ['contextos-floating-ui', 'contextos-archive-suggestion'].forEach(id => {
       const el = uiEl(id);
       if (!el) return;
       el.style[near] = '24px';
@@ -41,6 +41,11 @@ function applyWidgetSettings({ side, hiddenPlatforms }) {
     });
     const container = uiEl('contextos-floating-ui');
     if (container) container.style.alignItems = widgetSide === 'left' ? 'flex-start' : 'flex-end';
+    const tooltip = uiEl('contextos-token-tooltip');
+    if (tooltip) {
+      tooltip.style[near] = '0';
+      tooltip.style[far] = 'auto';
+    }
   }
 }
 
@@ -62,6 +67,8 @@ function openFloatingMenu(tab = 'inject') {
   const menu = getFloatingMenu();
   const toggle = uiEl('contextos-floating-toggle');
   if (!menu) return;
+  const tooltip = uiEl('contextos-token-tooltip');
+  if (tooltip) tooltip.style.opacity = '0';
   menu.style.display = 'block';
   if (toggle) toggle.setAttribute('aria-expanded', 'true');
   renderFloatingMenu(menu, tab);
@@ -76,7 +83,8 @@ function getUIRoot() {
   if (uiRoot) return uiRoot;
   let host = document.getElementById('contextos-root');
   if (!host) {
-    host = document.createElement('div');
+    // Custom tag so generic page rules (div {...}) don't match the host
+    host = document.createElement('contextos-root');
     host.id = 'contextos-root';
     document.body.appendChild(host);
   }
@@ -112,25 +120,43 @@ function applyContextOSStyles(root) {
   const style = document.createElement('style');
   style.id = 'contextos-styles';
   style.textContent = `
+    /* Page rules that match the host beat normal :host rules, and inherited
+       properties would leak into the widget; !important :host rules win over
+       the page, so inherited defaults and theme variables are pinned here. */
     :host {
       all: initial;
-      --bg: #050505;
-      --bg-card: #0a0a0a;
-      --bg-hover: #171717;
-      --text-main: #f5f5f5;
-      --text-muted: #737373;
-      --border: #262626;
-      --danger: #ef4444;
-      --warning: #f59e0b;
+      font-family: 'ContextOS Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+      font-size: 14px !important;
+      font-weight: 400 !important;
+      font-style: normal !important;
+      line-height: normal !important;
+      letter-spacing: normal !important;
+      text-transform: none !important;
+      text-align: left !important;
+      color: #f5f5f5 !important;
+      visibility: visible !important;
+      direction: ltr !important;
+      --bg: #050505 !important;
+      --bg-card: #0a0a0a !important;
+      --bg-hover: #171717 !important;
+      --text-main: #f5f5f5 !important;
+      --text-muted: #737373 !important;
+      --border: #262626 !important;
+      --danger: #ef4444 !important;
+      --warning: #f59e0b !important;
     }
     :host([data-theme="light"]) {
-      --bg: #fafafa;
-      --bg-card: #ffffff;
-      --bg-hover: #f0f0f0;
-      --text-main: #171717;
-      --text-muted: #737373;
-      --border: #e5e5e5;
-      --warning: #d97706;
+      color: #171717 !important;
+      --bg: #fafafa !important;
+      --bg-card: #ffffff !important;
+      --bg-hover: #f0f0f0 !important;
+      --text-main: #171717 !important;
+      --text-muted: #737373 !important;
+      --border: #e5e5e5 !important;
+      --warning: #d97706 !important;
+    }
+    :host([data-hidden]) {
+      display: none !important;
     }
     * {
       box-sizing: border-box;
@@ -236,7 +262,7 @@ function injectFloatingUI() {
     border-radius: 8px;
     padding: 0;
     width: 320px;
-    max-height: 400px;
+    max-height: min(520px, calc(100vh - 110px));
     overflow-y: auto;
     box-shadow: 0 20px 40px rgba(0,0,0,0.5);
   `;
@@ -342,6 +368,7 @@ function injectFloatingUI() {
   wrapper.appendChild(tooltip);
   
   wrapper.onmouseover = () => {
+    if (menu.style.display === 'block') return;
     tooltip.style.opacity = '1';
     tooltip.style.transform = 'translateY(0)';
   };
@@ -663,7 +690,7 @@ function loadFloatingExtraction(container) {
 async function runFloatingExtraction(container, mode) {
   // Show loading state
   container.innerHTML = `
-    <div style="text-align:center; padding:30px 0;">
+    <div role="status" aria-live="polite" style="text-align:center; padding:24px 0 12px;">
       <div style="
         width: 28px; height: 28px; margin: 0 auto 16px;
         border: 2px solid var(--border);
@@ -671,10 +698,19 @@ async function runFloatingExtraction(container, mode) {
         border-radius: 50%;
         animation: contextos-spin 0.8s linear infinite;
       "></div>
-      <div style="color:var(--text-main); font-size:11px; text-transform:uppercase; letter-spacing:1px;">Analyzing${mode === 'deep' ? ' deeply' : ''}...</div>
-      <div style="color:var(--text-muted); font-size:10px; margin-top:8px;">Extracting context from conversation</div>
+      <div style="color:var(--text-main); font-size:11px; text-transform:uppercase; letter-spacing:1px;">${mode === 'deep' ? 'Deep extraction' : 'Extracting context'}</div>
+      <div id="contextos-loading-step" style="color:var(--text-muted); font-size:11px; margin-top:8px;">Reading the conversation…</div>
+      <div id="contextos-loading-elapsed" style="color:var(--text-muted); font-size:10px; margin-top:6px; min-height:14px; font-variant-numeric:tabular-nums;"></div>
+      <div style="color:var(--text-muted); font-size:10px; margin-top:10px; opacity:0.8;">Long chats are processed in parts and can take a minute or two.</div>
     </div>
   `;
+  const started = Date.now();
+  const timer = setInterval(() => {
+    const el = uiEl('contextos-loading-elapsed');
+    if (!el || !container.contains(el)) return clearInterval(timer);
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    el.textContent = seconds >= 2 ? `${seconds}s elapsed` : '';
+  }, 1000);
 
   // Extract chat messages
   const chatResult = await extractChatFull();
@@ -683,6 +719,10 @@ async function runFloatingExtraction(container, mode) {
     showFloatingExtractionError(container, chatResult.error || 'Could not read the chat. Make sure you have an active conversation.', mode);
     return;
   }
+
+  const step = uiEl('contextos-loading-step');
+  const count = chatResult.messages.length;
+  if (step) step.textContent = `Analyzing ${count} message${count === 1 ? '' : 's'}…`;
 
   // Send to background for AI processing
   safeSendMessage({
@@ -881,7 +921,7 @@ function showFloatingExtractionResult(container, data, platform, mode, usage) {
               display: flex;
               flex-direction: column;
               align-items: center;
-              padding: 10px 0;
+              padding: 4px 0;
               background: radial-gradient(circle at top, rgba(255, 255, 255, 0.03) 0%, transparent 80%);
               border-radius: 0;
               animation: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -892,12 +932,12 @@ function showFloatingExtractionResult(container, data, platform, mode, usage) {
               display: flex;
               align-items: center;
               justify-content: center;
-              width: 48px;
-              height: 48px;
+              width: 40px;
+              height: 40px;
               border-radius: 0;
               background: transparent;
               border: 1px solid var(--border);
-              margin-bottom: 20px;
+              margin-bottom: 12px;
             }
             .success-circle-svg {
               width: 24px;
@@ -929,7 +969,7 @@ function showFloatingExtractionResult(container, data, platform, mode, usage) {
               font-style: italic;
               font-size: 18px;
               color: var(--text-main);
-              margin-bottom: 24px;
+              margin-bottom: 16px;
               text-align: center;
               opacity: 0;
               animation: fade-in-up 0.5s 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -940,7 +980,7 @@ function showFloatingExtractionResult(container, data, platform, mode, usage) {
               border: 1px solid var(--border);
               border-radius: 0;
               padding: 16px;
-              margin-bottom: 24px;
+              margin-bottom: 16px;
               box-sizing: border-box;
               opacity: 0;
               animation: fade-in-up 0.5s 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -1093,6 +1133,8 @@ function showFloatingExtractionResult(container, data, platform, mode, usage) {
             </div>
           </div>
         `;
+
+        container.parentElement.scrollTop = 0;
 
         // Attach action handlers
         const btnViewLibrary = container.querySelector('#success-view-library');
@@ -1277,11 +1319,13 @@ function showFloatingToast(message, type = 'success') {
     toastContainer.setAttribute('aria-live', 'polite');
     toastContainer.style.cssText = `
       position: fixed;
-      bottom: 84px;
-      ${widgetSide}: 24px;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
       z-index: 9999999;
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: 10px;
       pointer-events: none;
     `;
@@ -1306,7 +1350,7 @@ function showFloatingToast(message, type = 'success') {
     transform: translateY(20px);
     opacity: 0;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-    pointer-events: auto;
+    pointer-events: none;
   `;
 
   toast.innerHTML = type === 'error'

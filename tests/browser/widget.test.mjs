@@ -77,6 +77,12 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     const cardDisplay = await evaluate(`getComputedStyle(${MENU}.querySelector('.capsule-card')).display`);
     check('success card visible despite host display:none rule', cardDisplay !== 'none', cardDisplay);
     check('toast rendered inside shadow root', await evaluate(`!!${R}.getElementById('contextos-toast-container')`));
+    check('host page div font does not leak into widget text', await evaluate(`getComputedStyle(${R}.getElementById('contextos-toast-container').querySelector('span')).fontFamily.includes('ContextOS Inter')`));
+    check('toasts sit at the top center, clear of the menu', await evaluate(`(() => {
+      const t = ${R}.getElementById('contextos-toast-container').getBoundingClientRect();
+      const m = ${R}.getElementById('contextos-floating-ui').getBoundingClientRect();
+      return t.top < 100 && (t.right <= m.left || t.left >= m.right || t.bottom <= m.top);
+    })()`));
 
     await click(100, 400);
     await sleep(300);
@@ -102,5 +108,5 @@ await runBrowserTest(async (check, { evaluate, click, key, center, navigate }) =
     check('widget moves to the left side', await evaluate(`(() => { const s = ${R}.getElementById('contextos-floating-ui').style; return s.left === '24px' && s.right === 'auto'; })()`));
     await evaluate(`chrome.storage.local.set({ contextos_hidden_platforms: ['gemini'] })`);
     await sleep(200);
-    check('widget hides for a hidden platform', await evaluate(`document.getElementById('contextos-root').style.display === 'none'`));
+    check('widget hides for a hidden platform', await evaluate(`getComputedStyle(document.getElementById('contextos-root')).display === 'none'`));
 });

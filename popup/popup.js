@@ -214,7 +214,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!savedView || !editView) return;
 
     if (isProviderConfigured(activeProvider, providerKeys)) {
-      if (savedProviderDisp) savedProviderDisp.textContent = activeProvider;
+      if (savedProviderDisp) savedProviderDisp.textContent = providerLabel(activeProvider);
       const modelName = providerKeys[activeProvider].model || PROVIDER_DEFAULTS[activeProvider]?.model;
       if (savedModelDisp) savedModelDisp.textContent = modelName || 'Standard model';
       savedView.classList.remove('hidden');
@@ -265,6 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     btnSaveAnyway.addEventListener('click', () => {
       if (saveActions) saveActions.classList.add('hidden');
       if (statusEl) {
+        statusEl.classList.remove('is-error');
         statusEl.textContent = 'Saved!';
         statusEl.style.color = '#10b981';
         statusEl.classList.remove('hidden');
@@ -326,6 +327,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const config = readConfigFromInputs();
 
       if (statusEl) {
+        statusEl.classList.remove('is-error');
         statusEl.textContent = 'Verifying credentials... Please wait.';
         statusEl.style.color = 'var(--text-muted)';
         statusEl.classList.remove('hidden');
@@ -347,6 +349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (statusEl) {
             statusEl.textContent = 'Validation failed: ' + errMsg;
             statusEl.style.color = 'var(--danger)';
+            statusEl.classList.add('is-error');
           }
           if (saveActions) saveActions.classList.remove('hidden');
         } else {
@@ -384,6 +387,7 @@ function switchTab(tabId) {
       t.classList.add('hidden');
     }
   });
+  window.scrollTo(0, 0);
   if (tabId === 'contexts') loadContextsList();
 }
 
@@ -419,9 +423,13 @@ document.getElementById('search-contexts').addEventListener('input', (e) => {
 
   // Instant text filter while the ranked search runs
   const lower = query.toLowerCase();
+  let shown = 0;
   document.querySelectorAll('.capsule-item').forEach(el => {
-    el.style.display = el.innerText.toLowerCase().includes(lower) ? 'block' : 'none';
+    const match = el.innerText.toLowerCase().includes(lower);
+    el.style.display = match ? 'block' : 'none';
+    if (match) shown++;
   });
+  setLibraryEmptyMessage(shown === 0 ? 'No contexts match your search.' : '');
 
   // Debounced ranked search (keyword + semantic when the provider supports embeddings)
   const seq = ++searchSeq;
@@ -440,7 +448,7 @@ document.getElementById('search-contexts').addEventListener('input', (e) => {
           list.appendChild(el);
         }
       });
-      document.getElementById('contexts-empty').classList.toggle('hidden', results.length > 0);
+      setLibraryEmptyMessage(results.length === 0 ? 'No contexts match your search.' : '');
     } catch (err) {
       console.error('Search failed', err);
     }
@@ -533,7 +541,7 @@ async function extractContext(mode = 'normal') {
     if (cancelled()) return;
 
     if (!extracted.success) {
-      showError('AI extraction failed. ' + extracted.error);
+      showError(extracted.error || 'AI extraction failed.');
       return;
     }
 
@@ -582,7 +590,7 @@ function showResult(data, usage, existing) {
     <div class="field"><span class="label">Goals</span><span>${(data.goals || []).length} found</span></div>
     <div class="field"><span class="label">Tech stack</span><span>${escapeHtml((data.techStack || []).join(', ') || 'None')}</span></div>
     <div class="field"><span class="label">Decisions</span><span>${(data.decisions || []).length} found</span></div>
-    ${formatUsage(usage) ? `<div class="field"><span class="label">Tokens used</span><span>${escapeHtml(formatUsage(usage))}</span></div>` : ''}
+    ${formatUsage(usage) ? `<div class="field"><span class="label">Tokens</span><span>${escapeHtml(formatUsage(usage))}</span></div>` : ''}
     <div class="field summary"><span>${escapeHtml(data.summary || '')}</span></div>
   `;
 
@@ -613,10 +621,17 @@ function showError(message) {
 
 function showState(name) {
   if (name !== 'loading') clearInterval(loadingTimer);
+  window.scrollTo(0, 0);
   ['idle', 'loading', 'result', 'error', 'saved'].forEach(s => {
     const el = document.getElementById(`state-${s}`);
     if (el) el.classList.toggle('hidden', s !== name);
   });
+}
+
+function setLibraryEmptyMessage(text) {
+  const empty = document.getElementById('contexts-empty');
+  empty.textContent = text;
+  empty.classList.toggle('hidden', !text);
 }
 
 // The search box and import/export toolbar belong to the list view only
@@ -633,11 +648,11 @@ async function loadContextsList() {
 
   if (capsules.length === 0) {
     list.innerHTML = '';
-    empty.classList.remove('hidden');
+    setLibraryEmptyMessage('No saved contexts yet. Extract one from a chat, or import a library file.');
     return;
   }
 
-  empty.classList.add('hidden');
+  setLibraryEmptyMessage('');
   list.innerHTML = capsules.sort((a,b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt)).map((c, i) => `
     <div class="capsule-item animated" style="animation-delay: ${i * 0.05}s" data-id="${escapeHtml(c.id)}">
       <div class="capsule-item-top">
@@ -688,6 +703,9 @@ async function loadContextsList() {
 
   list.querySelectorAll('.btn-delete').forEach(btn => {
     btn.addEventListener('click', async () => {
+      const name = btn.closest('.capsule-item')?.querySelector('.capsule-name')?.textContent || 'this context';
+      const { ok } = await showConfirm(`Delete "${name}"? This can't be undone.`, { confirmLabel: 'Delete' });
+      if (!ok) return;
       try {
         await deleteCapsule(btn.dataset.id);
       } catch (err) {
@@ -696,6 +714,37 @@ async function loadContextsList() {
       loadContextsList();
     });
   });
+}
+
+// Capsule detail sections; empty ones are left out
+function detailSections(c) {
+  const block = (label, inner) => `
+    <div class="detail-block fade-in">
+      <div class="detail-label">${label}</div>
+      ${inner}
+    </div>`;
+  const text = (label, value) => value ? block(label, `<div class="detail-val">${escapeHtml(value)}</div>`) : '';
+  const list = (label, items) => items?.length ? block(label, `<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`) : '';
+  const vault = c.codeVault?.length ? block('Code Vault', c.codeVault.map(cv => `
+        <div class="code-vault-block">
+          <div class="code-vault-header">
+            <span>${escapeHtml(cv.filename || 'Snippet')}</span>
+            <span>${escapeHtml(cv.language || 'Code')}</span>
+          </div>
+          <pre class="code-vault-pre"><code>${escapeHtml(cv.code)}</code></pre>
+        </div>`).join('')) : '';
+  return [
+    text('Executive Summary', c.summary),
+    text('Technology Stack', (c.techStack || []).join(' / ')),
+    list('Strategic Goals', c.goals),
+    list('Architectural Decisions', c.decisions),
+    list('Constraints', c.constraints),
+    list('Avoid', c.avoidList),
+    list('Open Questions', c.openQuestions),
+    text('Tone', c.tone),
+    text('Deadline', c.deadline),
+    vault
+  ].join('');
 }
 
 async function viewContext(id) {
@@ -755,35 +804,7 @@ async function viewContext(id) {
       <input type="text" id="view-project-name" value="${escapeHtml(c.projectName || 'Unknown')}" title="Rename Project"
              class="inline-edit-input" style="color:var(--text-main); font-family:'Playfair Display', serif; font-size:16px; width:100%; padding-bottom:4px;">
     </div>
-    <div class="detail-block fade-in" style="animation-delay: 0.15s;">
-      <div class="detail-label">Executive Summary</div>
-      <div class="detail-val" style="font-family:'Inter', sans-serif;">${escapeHtml(c.summary || 'None')}</div>
-    </div>
-    <div class="detail-block fade-in" style="animation-delay: 0.2s;">
-      <div class="detail-label">Technology Stack</div>
-      <div class="detail-val" style="font-family:'Inter', sans-serif;">${escapeHtml((c.techStack || []).join(' / ') || 'None')}</div>
-    </div>
-    ${(c.codeVault && c.codeVault.length > 0) ? `
-    <div class="detail-block fade-in" style="animation-delay: 0.25s;">
-      <div class="detail-label">Code Vault</div>
-      ${c.codeVault.map(cv => `
-        <div class="code-vault-block">
-          <div class="code-vault-header">
-            <span>${escapeHtml(cv.filename || 'Snippet')}</span>
-            <span>${escapeHtml(cv.language || 'Code')}</span>
-          </div>
-          <pre class="code-vault-pre"><code>${escapeHtml(cv.code)}</code></pre>
-        </div>
-      `).join('')}
-    </div>` : ''}
-    <div class="detail-block fade-in" style="animation-delay: 0.3s;">
-      <div class="detail-label">Strategic Goals</div>
-      <ul>${(c.goals || []).map(g => `<li>${escapeHtml(g)}</li>`).join('')}</ul>
-    </div>
-    <div class="detail-block fade-in" style="animation-delay: 0.35s;">
-      <div class="detail-label">Architectural Decisions</div>
-      <ul>${(c.decisions || []).map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>
-    </div>
+    ${detailSections(c)}
   `;
 
   document.getElementById('btn-back').addEventListener('click', loadContextsList);
@@ -933,3 +954,11 @@ chrome.storage.local.get(['contextos_hidden_platforms', 'contextos_widget_side']
   sideSelect.value = res.contextos_widget_side === 'left' ? 'left' : 'right';
   sideSelect.addEventListener('change', () => chrome.storage.local.set({ contextos_widget_side: sideSelect.value }));
 });
+
+// ── Saved / error state actions ──
+document.getElementById('btn-saved-library').addEventListener('click', () => switchTab('contexts'));
+document.getElementById('btn-saved-done').addEventListener('click', () => showState('idle'));
+document.getElementById('btn-error-back').addEventListener('click', () => showState('idle'));
+
+// Sticky tab bar sits right under the sticky header
+document.documentElement.style.setProperty('--header-height', `${document.querySelector('.header').offsetHeight}px`);

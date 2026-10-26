@@ -579,3 +579,32 @@ body.light .select-input:focus {
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 3s; }
 }
+
+/* Keep the tabs visible while the content scrolls (header height set from JS) */
+.nav {
+  position: sticky;
+  top: var(--header-height, 65px);
+  z-index: 9;
+}
+
+/* Readable validation errors (the status line is uppercase by default) */
+#settings-status.is-error {
+  text-transform: none;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+/* Checkbox labels inside form groups: normal case, not field-label style */
+.form-group .checkbox-row,
+.form-group .checkbox-row span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+
+/* Empty-state message in the library */
+#contexts-empty {
+  text-align: center;
+  padding: 24px 8px;
+  font-size: 12px;
+}

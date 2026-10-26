@@ -119,9 +119,9 @@ function estimateTokens(text) {
   return count;
 }
 
-// "1,200 in / 300 out tokens · 3 requests" from an extraction's usage
+// "1,200 in · 300 out · 3 calls" from an extraction's token usage
 function formatUsage(usage) {
   if (!usage || !(usage.inputTokens || usage.outputTokens)) return '';
-  const requests = usage.requests > 1 ? ` · ${usage.requests} requests` : '';
-  return `${usage.inputTokens.toLocaleString()} in / ${usage.outputTokens.toLocaleString()} out tokens${requests}`;
+  const requests = usage.requests > 1 ? ` · ${usage.requests} calls` : '';
+  return `${usage.inputTokens.toLocaleString()} in · ${usage.outputTokens.toLocaleString()} out${requests}`;
 }
