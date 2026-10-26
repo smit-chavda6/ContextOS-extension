@@ -88,7 +88,7 @@ function estimateTokens(text) {
   if (!text) return 0;
 
   // Standard CL100K splitting regex matching words, numbers, unicode, punctuation, spaces
-  const regex = /'s|'t|'re|'ve|'m|'ll|'d|[a-zA-Z0-9]+|[\u0080-￿]+|[^\s\w\u0080-￿]+|\s+/g;
+  const regex = /'s|'t|'re|'ve|'m|'ll|'d|[a-zA-Z0-9]+|[\u0080-\uFFFF]+|[^\s\w\u0080-\uFFFF]+|\s+/g;
   const matches = text.match(regex);
   if (!matches) return 0;
 
@@ -105,7 +105,7 @@ function estimateTokens(text) {
       }
     } else if (/^[0-9]+$/.test(match)) {
       count += Math.ceil(match.length / 3);
-    } else if (/^[\u0080-￿]+$/.test(match)) {
+    } else if (/^[\u0080-\uFFFF]+$/.test(match)) {
       count += Math.ceil(match.length * 1.5);
     } else {
       const len = match.length;

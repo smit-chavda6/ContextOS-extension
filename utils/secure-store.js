@@ -46,7 +46,7 @@ function secureDelete(key) {
 // Returns { key: value } for every key starting with `prefix`.
 function secureGetByPrefix(prefix) {
   return secureTransaction('readonly', store => {
-    const range = IDBKeyRange.bound(prefix, prefix + '￿');
+    const range = IDBKeyRange.bound(prefix, prefix + '\uFFFF');
     const keys = store.getAllKeys(range);
     const values = store.getAll(range);
     return () => Object.fromEntries(keys.result.map((k, i) => [k, values.result[i]]));
