@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **New default models.** OpenAI: `gpt-6-luna` (OpenAI is removing `gpt-4o-mini` on January 14, 2027). DeepSeek: `deepseek-flash` (`deepseek-chat` was discontinued). OpenRouter: `google/gemma-4-31b-it:free` (the Llama 3 8B free model was removed).
+- Saved settings that still use `deepseek-chat` or the removed OpenRouter model now call the replacement automatically.
+
 ## 0.3.0
 
 ### New

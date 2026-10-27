@@ -193,7 +193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const c = config || {};
     const defaults = config ? {} : (PROVIDER_DEFAULTS[provider] || {});
     if (keyInput) keyInput.value = c.apiKey || '';
-    if (modelInput) modelInput.value = c.model || defaults.model || '';
+    if (modelInput) modelInput.value = currentModel(provider, c.model) || defaults.model || '';
     if (endpointInput) endpointInput.value = c.endpoint || defaults.endpoint || '';
     if (azureDeploymentInput) azureDeploymentInput.value = c.deployment || '';
     if (azureEmbeddingInput) azureEmbeddingInput.value = c.embeddingDeployment || '';
@@ -222,7 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (isProviderConfigured(activeProvider, providerKeys)) {
       if (savedProviderDisp) savedProviderDisp.textContent = providerLabel(activeProvider);
-      const modelName = providerKeys[activeProvider].model || PROVIDER_DEFAULTS[activeProvider]?.model;
+      const modelName = currentModel(activeProvider, providerKeys[activeProvider].model) || PROVIDER_DEFAULTS[activeProvider]?.model;
       if (savedModelDisp) savedModelDisp.textContent = modelName || 'Standard model';
       savedView.classList.remove('hidden');
       editView.classList.add('hidden');

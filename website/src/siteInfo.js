@@ -18,7 +18,7 @@ export const CHAT_SITES = [...new Set(manifest.content_scripts.flatMap(cs => cs.
 
 export const PERMISSIONS = manifest.permissions;
 
-// { openai: 'gpt-4o-mini', ... } parsed from utils/defaults.js
+// { openai: 'gpt-6-luna', ... } parsed from utils/defaults.js
 export const DEFAULT_MODELS = Object.fromEntries(
   [...defaultsSource.matchAll(/^\s+(\w+): \{ model: '([^']+)'/gm)].map(m => [m[1], m[2]])
 );

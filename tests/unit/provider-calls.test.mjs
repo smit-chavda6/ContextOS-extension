@@ -85,3 +85,18 @@ test('verify still fails on a rejected key', async () => {
   assert.equal(r.success, false);
   assert.match(r.error, /API key not valid/);
 });
+
+test('retired model IDs saved in settings call their replacement', async () => {
+  const models = [];
+  const bg = loadBackground({
+    fetch: async (url, opts) => { models.push(JSON.parse(opts.body).model); return chatResponse('{"projectName":"R"}'); }
+  });
+  await configureProvider(bg, 'deepseek', { apiKey: 'k', model: 'deepseek-chat' });
+  const r = await bg.send({ action: 'extractContext', messages: CHAT, chatTitle: '', mode: 'normal' });
+  assert.ok(r.success, r.error);
+  assert.deepEqual(models, ['deepseek-flash']);
+
+  assert.equal(bg.get(`currentModel('openrouter', 'meta-llama/llama-3-8b-instruct:free')`), 'google/gemma-4-31b-it:free');
+  assert.equal(bg.get(`currentModel('openai', 'gpt-4o-mini')`), 'gpt-4o-mini', 'deprecated but still served: left alone');
+  assert.equal(bg.get(`currentModel('deepseek', undefined)`), undefined);
+});

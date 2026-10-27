@@ -268,7 +268,7 @@ async function requestProvider(provider, providerConfig, messages, params, conte
       : 'Endpoint URL is required for custom OpenAI-compatible provider.');
   }
 
-  const model = providerConfig.model || adapter.defaultModel || '';
+  const model = currentModel(provider, providerConfig.model) || adapter.defaultModel || '';
   const url = adapter.url(providerConfig, model);
   const headers = adapter.headers(providerConfig);
   const modelKey = `${provider}:${model || providerConfig.deployment || ''}`;
