@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import Wordmark from './Wordmark.jsx';
 import { ArrowRight } from 'lucide-react';
 // Single source of truth: the policy lives in the repo root (PRIVACY.md)
 import policy from '../../PRIVACY.md?raw';
@@ -55,7 +56,7 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text-muted)]">
       <header className="px-6 md:px-12 py-6 border-b border-[var(--border)] flex justify-between items-center">
-        <Link to="/" className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)]">ContextOS.</Link>
+        <Link to="/" aria-label="ContextOS home"><Wordmark className="text-lg" /></Link>
         <Link to="/" className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider hover:text-[var(--text-main)]">
           Home <ArrowRight className="w-3 h-3" />
         </Link>

@@ -24,6 +24,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import DownloadCta from './DownloadCta.jsx';
+import Wordmark from './Wordmark.jsx';
 import { HowItWorks, WhatsNew, FreeKeyGuide, Faq } from './Sections.jsx';
 import { VERSION, ZIP_SIZE, REPO_URL, CHANGELOG_URL, ISSUES_URL, PERMISSIONS, CHAT_SITES } from './siteInfo.js';
 
@@ -127,6 +128,9 @@ function App() {
   const [customAlert, setCustomAlert] = useState(null);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Other pages change the tab title; put it back when returning home
+  useEffect(() => { document.title = 'ContextOS — Extract & Reuse AI Context'; }, []);
   const [selectedPlatform, setSelectedPlatform] = useState('claude');
   const [simulatorTab, setSimulatorTab] = useState('extract'); // 'extract' | 'contexts'
   const [extractionState, setExtractionState] = useState('idle'); // 'idle' | 'loading' | 'result' | 'saved'
@@ -356,12 +360,41 @@ function App() {
     }, 1500);
   };
 
+  // Floating button demo: progress on the clicked item, like the extension
+  const [floatInjecting, setFloatInjecting] = useState(null); // { name, done }
   const handleFloatInject = (name) => {
-    setFloatToast(`Injected context: ${name}`);
+    if (floatInjecting) return;
+    setFloatInjecting({ name, done: false });
+    setTimeout(() => setFloatInjecting({ name, done: true }), 700);
+    setTimeout(() => {
+      setFloatToast('Context injected. Review it, then send.');
+      setFloatInjecting(null);
+    }, 1100);
+    // The demo toast lives inside the panel, so close the panel after it
     setTimeout(() => {
       setFloatToast(null);
       setFloatOpen(false);
-    }, 1500);
+    }, 2600);
+  };
+
+  // Popup demo: choose sections to inject, then inject with progress
+  const SIM_SECTIONS = [['goals', 'Goals'], ['decisions', 'Decisions'], ['techStack', 'Tech stack'], ['summary', 'Summary']];
+  const [simSections, setSimSections] = useState(['goals', 'decisions', 'techStack']);
+  const [simInjectState, setSimInjectState] = useState('idle'); // 'idle' | 'busy' | 'done'
+  const simTokenEstimate = (capsule) => {
+    if (!capsule) return 0;
+    const parts = [capsule.projectName];
+    simSections.forEach(id => parts.push([].concat(capsule[id] || []).join(' ')));
+    return Math.round(parts.join(' ').split(/\s+/).filter(Boolean).length * 1.35) + 12;
+  };
+  const handleSimInject = () => {
+    if (simInjectState !== 'idle') return;
+    setSimInjectState('busy');
+    setTimeout(() => setSimInjectState('done'), 800);
+    setTimeout(() => {
+      setSimInjectState('idle');
+      setViewingCapsule(null);
+    }, 1800);
   };
 
   // Feedback form states
@@ -418,7 +451,7 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-hidden transition-colors duration-300">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-x-clip transition-colors duration-300">
 
 
       {shutterActive && (
@@ -463,10 +496,23 @@ function App() {
         {/* HEADER */}
         <header className="flex justify-between items-center px-6 md:px-12 py-6 border-b border-[var(--border)] sticky top-0 bg-[var(--bg)]/85 backdrop-blur-md z-40">
           <div className="flex items-center gap-4">
-            <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-8 h-8 object-contain rounded-sm select-none" alt="ContextOS Logo" />
-            <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
-            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
-              EXTENSION v{VERSION}
+            {/* Already on the home page, so go back to the top instead of reloading */}
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileNavOpen(false);
+                window.history.replaceState(null, '', '/');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              aria-label="ContextOS home"
+              className="flex items-center gap-2.5"
+            >
+              <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-[26px] h-[26px] object-contain select-none" alt="" />
+              <Wordmark className="text-2xl leading-none glow-text select-none" />
+            </a>
+            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] font-mono text-[10px] uppercase tracking-[0.15em] px-2 py-1 select-none">
+              Extension v{VERSION}
             </span>
           </div>
 
@@ -1079,6 +1125,23 @@ function App() {
                           </div>
 
                           <div className="space-y-4 text-left select-text">
+                            <div className="border border-[var(--border)] p-3 select-none">
+                              <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-2">Include when injecting</span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {SIM_SECTIONS.map(([id, text]) => (
+                                  <label key={id} className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={simSections.includes(id)}
+                                      onChange={() => setSimSections(cur => cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id])}
+                                      className="accent-[var(--text-main)]"
+                                    />
+                                    {text}
+                                  </label>
+                                ))}
+                              </div>
+                              <span className="text-[10px] text-[var(--text-muted)] block mt-2">≈ {simTokenEstimate(viewingCapsule)} tokens</span>
+                            </div>
                             <div>
                               <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider block mb-1 select-none">Goals Identified</span>
                               <ul className="list-disc list-inside text-xs text-[var(--text-main)] space-y-1">
@@ -1117,10 +1180,13 @@ function App() {
                             <span>Open Thread</span>
                           </button>
                           <button
-                            onClick={() => setViewingCapsule(null)}
-                            className="flex-grow py-2.5 text-[10px] uppercase tracking-wider font-semibold bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 rounded-sm cursor-pointer"
+                            onClick={handleSimInject}
+                            aria-live="polite"
+                            className="flex-grow inline-flex items-center justify-center gap-1.5 py-2.5 text-[10px] uppercase tracking-wider font-semibold bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] hover:bg-transparent hover:text-[var(--text-main)] transition-all duration-300 rounded-sm cursor-pointer"
                           >
-                            Close
+                            {simInjectState === 'busy' && <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Injecting…</span></>}
+                            {simInjectState === 'done' && <><Check className="w-3.5 h-3.5" /><span>Injected</span></>}
+                            {simInjectState === 'idle' && <span>Inject Context</span>}
                           </button>
                         </div>
                       </motion.div>
@@ -1390,16 +1456,34 @@ function App() {
                                   onClick={() => handleFloatInject('ContextOS Web App')}
                                   className="w-full text-left p-3 border border-[var(--border)] bg-[var(--bg-card)]/50 hover:bg-[var(--bg-hover)] transition-all flex flex-col rounded-none cursor-pointer"
                                 >
-                                  <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">ContextOS Web App</span>
-                                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">React / Vite / Tailwind</span>
+                                  {floatInjecting?.name === 'ContextOS Web App' ? (
+                                    <span className="flex items-center gap-2 text-xs text-[var(--text-main)] min-h-[34px]">
+                                      {floatInjecting.done ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                      {floatInjecting.done ? 'Injected into the chat box' : 'Injecting “ContextOS Web App”…'}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">ContextOS Web App</span>
+                                      <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">React / Vite / Tailwind</span>
+                                    </>
+                                  )}
                                 </button>
                                 
                                 <button
                                   onClick={() => handleFloatInject('Rust Web Audio Synth')}
                                   className="w-full text-left p-3 border border-[var(--border)] bg-[var(--bg-card)]/50 hover:bg-[var(--bg-hover)] transition-all flex flex-col rounded-none cursor-pointer"
                                 >
-                                  <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">Rust Web Audio Synth</span>
-                                  <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">Rust / WebAssembly</span>
+                                  {floatInjecting?.name === 'Rust Web Audio Synth' ? (
+                                    <span className="flex items-center gap-2 text-xs text-[var(--text-main)] min-h-[34px]">
+                                      {floatInjecting.done ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                      {floatInjecting.done ? 'Injected into the chat box' : 'Injecting “Rust Web Audio Synth”…'}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="font-editorial text-sm font-medium text-[var(--text-main)] mb-1">Rust Web Audio Synth</span>
+                                      <span className="text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">Rust / WebAssembly</span>
+                                    </>
+                                  )}
                                 </button>
                               </motion.div>
                             )}
@@ -1562,9 +1646,12 @@ function App() {
 
           {/* GRID DETAILS PANEL */}
           <section id="features" className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16 relative">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-8 block text-center">[05/11] Feature Matrix</span>
-            <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
-              <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[05/11] Feature Matrix</span>
+            <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
+              Everything in the extension
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-l border-t border-[var(--border)]">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Cpu className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1574,7 +1661,7 @@ function App() {
                 </p>
               </div>
 
-              <div className="p-6 md:p-10 border-r border-[var(--border)] border-b hover-glow transition-editorial text-left">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Shield className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1584,7 +1671,7 @@ function App() {
                 </p>
               </div>
 
-              <div className="p-6 md:p-10 border-b hover-glow transition-editorial text-left">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Flame className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1594,7 +1681,7 @@ function App() {
                 </p>
               </div>
 
-              <div className="p-6 md:p-10 border-r border-[var(--border)] md:border-b-0 border-b hover-glow transition-editorial text-left">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <RefreshCw className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1604,7 +1691,7 @@ function App() {
                 </p>
               </div>
 
-              <div className="p-6 md:p-10 border-r border-[var(--border)] md:border-b-0 border-b hover-glow transition-editorial text-left">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Globe className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1614,7 +1701,7 @@ function App() {
                 </p>
               </div>
 
-              <div className="p-6 md:p-10 hover-glow transition-editorial text-left">
+              <div className="p-6 md:p-10 border-r border-b border-[var(--border)] hover:bg-[var(--bg-hover)]/40 transition-colors duration-300 text-left">
                 <div className="w-8 h-8 rounded-full border border-[var(--border)] flex items-center justify-center mb-6">
                   <Code className="w-4 h-4 text-[var(--text-muted)]" />
                 </div>
@@ -1734,6 +1821,65 @@ function App() {
                 </div>
               </motion.div>
 
+            </div>
+
+            {/* Drawn mockups of chrome://extensions instead of screenshots */}
+            <div className="max-w-6xl mx-auto mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+              <figure className="flex flex-col border border-[var(--border)] bg-[var(--bg-card)]/30">
+                <div aria-hidden="true" className="flex-grow flex flex-col justify-center gap-5 p-5 md:p-6 border-b border-[var(--border)] select-none">
+                  <div className="flex items-center gap-2 px-3 py-2 border border-[var(--border)] font-mono text-[11px] text-[var(--text-muted)]">
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>chrome://extensions</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-editorial text-lg text-[var(--text-main)]">Extensions</span>
+                    <span className="flex items-center gap-2">
+                      <span className="text-[11px] text-[var(--text-muted)]">Developer mode</span>
+                      <span className="relative w-8 h-4 rounded-full bg-[var(--text-main)]">
+                        <span className="absolute right-0.5 top-0.5 w-3 h-3 rounded-full bg-[var(--bg)]" />
+                      </span>
+                      <span className="w-5 h-5 flex items-center justify-center border border-[var(--text-main)] font-mono text-[10px] text-[var(--text-main)]">4</span>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-5 h-5 flex items-center justify-center border border-[var(--text-main)] font-mono text-[10px] text-[var(--text-main)]">5</span>
+                    <span className="px-3 py-1.5 text-[10px] uppercase tracking-wider font-semibold bg-[var(--text-main)] text-[var(--bg)]">Load unpacked</span>
+                    <span className="px-3 py-1.5 text-[10px] uppercase tracking-wider border border-[var(--border)] text-[var(--text-muted)]">Pack extension</span>
+                    <span className="px-3 py-1.5 text-[10px] uppercase tracking-wider border border-[var(--border)] text-[var(--text-muted)]">Update</span>
+                  </div>
+                </div>
+                <figcaption className="text-[13px] text-[var(--text-muted)] p-4">Steps 4 and 5 on <code className="font-mono text-[12px] text-[var(--text-main)]">chrome://extensions</code>: switch on <strong className="text-[var(--text-main)]">Developer mode</strong> (top right), then click <strong className="text-[var(--text-main)]">Load unpacked</strong> (top left).</figcaption>
+              </figure>
+              <figure className="flex flex-col border border-[var(--border)] bg-[var(--bg-card)]/30">
+                <div aria-hidden="true" className="flex-grow flex flex-col justify-center p-5 md:p-6 border-b border-[var(--border)] select-none">
+                  <div className="border border-[var(--border)] bg-[var(--bg)] p-4">
+                    <div className="flex items-start gap-3">
+                      <span className="w-9 h-9 flex-shrink-0 flex items-center justify-center border border-[var(--border)]">
+                        <Layers className="w-4 h-4 text-[var(--text-main)]" />
+                      </span>
+                      <div className="min-w-0">
+                        <span className="block text-sm text-[var(--text-main)]">ContextOS <span className="font-mono text-[11px] text-[var(--text-muted)] ml-1">{VERSION}</span></span>
+                        <span className="block text-[11px] text-[var(--text-muted)] mt-0.5">Extract and reuse context across AI platforms</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between mt-5">
+                      <span className="flex gap-2">
+                        <span className="px-2.5 py-1 text-[10px] uppercase tracking-wider border border-[var(--border)] text-[var(--text-muted)]">Details</span>
+                        <span className="px-2.5 py-1 text-[10px] uppercase tracking-wider border border-[var(--border)] text-[var(--text-muted)]">Remove</span>
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <span className="w-6 h-6 flex items-center justify-center border border-[var(--text-main)]">
+                          <RefreshCw className="w-3 h-3 text-[var(--text-main)]" />
+                        </span>
+                        <span className="relative w-8 h-4 rounded-full bg-[var(--text-main)]">
+                          <span className="absolute right-0.5 top-0.5 w-3 h-3 rounded-full bg-[var(--bg)]" />
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <figcaption className="text-[13px] text-[var(--text-muted)] p-4">Installed. The <strong className="text-[var(--text-main)]">↻</strong> button reloads it after an update.</figcaption>
+              </figure>
             </div>
 
             <div className="max-w-6xl mx-auto mt-8 border border-[var(--border)] p-6 md:p-8 grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
@@ -1889,7 +2035,7 @@ function App() {
           <div className="flex flex-col gap-1.5 md:items-start text-center md:text-left">
             <div className="flex items-center gap-2 mb-1">
               <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-5 h-5 object-contain rounded-sm select-none" alt="ContextOS Logo" />
-              <span className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)]">ContextOS.</span>
+              <Wordmark className="text-lg" />
             </div>
             <p className="text-[11px] text-[var(--text-muted)]">
               © {new Date().getFullYear()} ContextOS. Built with care by smit-chavda6.

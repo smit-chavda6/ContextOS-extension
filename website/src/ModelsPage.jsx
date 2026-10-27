@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import DownloadCta from './DownloadCta.jsx';
+import Wordmark from './Wordmark.jsx';
 import { DEFAULT_MODELS, VERSION } from './siteInfo.js';
 import {
   Search,
@@ -27,8 +28,16 @@ const D = DEFAULT_MODELS;
 const MODELS = [
   { id: 'gemini-default', provider: 'Google', name: 'Gemini 3.5 Flash', modelId: D.gemini, isDefault: true, rating: 'excellent', cost: 'Free tier', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', recommended: true, url: 'https://ai.google.dev/gemini-api/docs/models',
     pros: ['Free API key from Google AI Studio, no card needed', 'Native JSON output', 'Verified with a new free key: ~2s to verify, ~10s for an extraction'],
-    cons: ['Free tier has per-minute limits (error 429: wait a minute)', 'Can be briefly busy (error 503)', 'On the free tier Google may use requests to improve its products'],
+    cons: ['Free tier has per-minute limits (error 429: wait a minute)', 'Can be briefly busy (error 503)', 'On the free tier Google may use requests to improve its products', 'Google now routes this ID to Gemini 3.6 Flash'],
     contextosVerdict: 'Best way to start for free. The extension default for Gemini.' },
+  { id: 'gemini-38', provider: 'Google', name: 'Gemini 3.8 Flash', modelId: 'gemini-3.8-flash', rating: 'good', cost: 'Free tier', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
+    pros: ['Newest Flash model, on the free tier', 'Google\'s pick for new projects'],
+    cons: ['Not yet tested with ContextOS', 'Same free-tier rate limits as other Flash models'],
+    contextosVerdict: 'Set it as the model in Settings to try the newest free Gemini.' },
+  { id: 'gemini-4-argon', provider: 'Google', name: 'Gemini 4 Argon', modelId: 'gemini-4-argon', rating: 'good', cost: 'Paid (no free tier)', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
+    pros: ['Google\'s most capable model'],
+    cons: ['Not available on the free tier', 'Not yet tested with ContextOS', 'More than an extraction needs'],
+    contextosVerdict: 'Only if you already pay for Gemini; Flash is enough for extraction.' },
   { id: 'gemini-lite', provider: 'Google', name: 'Gemini 3.5 Flash-Lite', modelId: 'gemini-3.5-flash-lite', rating: 'good', cost: 'Free tier', json: 'Native (JSON response type)', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
     pros: ['Free tier', 'Correct JSON in testing'],
     cons: ['Was noticeably slower than 3.5 Flash in testing'],
@@ -36,31 +45,55 @@ const MODELS = [
   { id: 'gemini-25', provider: 'Google', name: 'Gemini 2.5 Flash / Flash-Lite', modelId: 'gemini-2.5-flash', rating: 'caution', cost: 'Free tier', json: 'Native', key: 'aistudio.google.com/apikey', url: 'https://ai.google.dev/gemini-api/docs/models',
     pros: ['Still works for older API keys'],
     cons: ['New API keys get "no longer available to new users" (verified)'],
-    contextosVerdict: 'Avoid on new keys. Use Gemini 3.5 Flash.' },
-  { id: 'anthropic-default', provider: 'Anthropic', name: 'Claude Haiku 5.5', modelId: D.anthropic, isDefault: true, rating: 'excellent', cost: 'Paid', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', recommended: true, url: 'https://docs.anthropic.com/en/docs/about-claude/models',
+    contextosVerdict: 'Avoid on new keys. Use Gemini 3.5 Flash-Lite or 3.8 Flash.' },
+  { id: 'anthropic-default', provider: 'Anthropic', name: 'Claude Haiku 5.5', modelId: D.anthropic, isDefault: true, rating: 'excellent', cost: 'Paid', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', recommended: true, url: 'https://platform.claude.com/docs/en/about-claude/models/overview',
     pros: ['Fast and low-cost Claude model', 'Follows the "JSON only" instruction well', 'Large context window for long chats'],
     cons: ['Paid API (separate from a Claude.ai subscription)'],
     contextosVerdict: 'The extension default for Anthropic; a good everyday choice.' },
-  { id: 'anthropic-sonnet', provider: 'Anthropic', name: 'Claude Sonnet 5.5', modelId: 'claude-sonnet-5-5', rating: 'good', cost: 'Paid (higher)', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', url: 'https://docs.anthropic.com/en/docs/about-claude/models',
+  { id: 'anthropic-sonnet', provider: 'Anthropic', name: 'Claude Sonnet 5.5', modelId: 'claude-sonnet-5-5', rating: 'good', cost: 'Paid (higher)', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', url: 'https://platform.claude.com/docs/en/about-claude/models/overview',
     pros: ['More thorough results for "Deep Detail" extractions'],
     cons: ['Costs more than Haiku per extraction'],
     contextosVerdict: 'Worth it for complex architecture discussions.' },
-  { id: 'openai-default', provider: 'OpenAI', name: 'GPT-4o mini', modelId: D.openai, isDefault: true, rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.openai.com/api-keys', recommended: true, url: 'https://platform.openai.com/docs/models',
+  { id: 'anthropic-opus', provider: 'Anthropic', name: 'Claude Opus 5.5', modelId: 'claude-opus-5-5', rating: 'good', cost: 'Paid (high)', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', url: 'https://platform.claude.com/docs/en/about-claude/models/overview',
+    pros: ['Anthropic\'s recommended model for most demanding work', '1M-token context window for very long chats'],
+    cons: ['About twice the price of Sonnet 5.5', 'Not yet tested with ContextOS'],
+    contextosVerdict: 'Only for very long or complex chats; Haiku or Sonnet is usually enough.' },
+  { id: 'anthropic-fable', provider: 'Anthropic', name: 'Claude Fable 5.1', modelId: 'claude-fable-5-1', rating: 'caution', cost: 'Paid (highest)', json: 'By instruction (no JSON mode)', key: 'console.anthropic.com', url: 'https://platform.claude.com/docs/en/about-claude/models/overview',
+    pros: ['Anthropic\'s most capable model'],
+    cons: ['Highest price and slowest of the Claude models', 'Built for long reasoning tasks, not extraction', 'Not yet tested with ContextOS'],
+    contextosVerdict: 'Overkill for extraction. Use Haiku or Sonnet.' },
+  { id: 'openai-default', provider: 'OpenAI', name: 'GPT-4o mini', modelId: D.openai, isDefault: true, rating: 'caution', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.openai.com/api-keys', url: 'https://developers.openai.com/api/docs/models',
     pros: ['Native JSON mode', 'Enables semantic search in the library (OpenAI embeddings)'],
-    cons: ['Paid API (separate from a ChatGPT subscription)', 'Check the model is still offered on your account'],
-    contextosVerdict: 'The extension default for OpenAI. Newer OpenAI models work too; reasoning models are handled automatically.' },
-  { id: 'deepseek-default', provider: 'DeepSeek', name: 'DeepSeek Chat', modelId: D.deepseek, isDefault: true, rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.deepseek.com', url: 'https://api-docs.deepseek.com/',
+    cons: ['Deprecated: OpenAI removes it from the API on January 14, 2027', 'Paid API (separate from a ChatGPT subscription)'],
+    contextosVerdict: 'Still the extension default for OpenAI, but switch to GPT-6 Luna in Settings.' },
+  { id: 'openai-luna', provider: 'OpenAI', name: 'GPT-6 Luna', modelId: 'gpt-6-luna', rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.openai.com/api-keys', recommended: true, url: 'https://developers.openai.com/api/docs/models',
+    pros: ['OpenAI\'s low-cost model and the official GPT-4o mini replacement', 'Semantic search still uses OpenAI embeddings'],
+    cons: ['Not yet tested with ContextOS', 'Paid API (separate from a ChatGPT subscription)'],
+    contextosVerdict: 'The OpenAI model to use now. Set it as the model in Settings.' },
+  { id: 'openai-sol', provider: 'OpenAI', name: 'GPT-6.1 Sol', modelId: 'gpt-6.1-sol', rating: 'good', cost: 'Paid (higher)', json: 'Native (JSON mode)', key: 'platform.openai.com/api-keys', url: 'https://developers.openai.com/api/docs/models',
+    pros: ['Near-flagship quality for deeper extractions'],
+    cons: ['Costs more than Luna', 'Not yet tested with ContextOS'],
+    contextosVerdict: 'For "Deep Detail" extractions of complex chats.' },
+  { id: 'deepseek-default', provider: 'DeepSeek', name: 'DeepSeek Chat', modelId: D.deepseek, isDefault: true, rating: 'caution', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.deepseek.com', url: 'https://api-docs.deepseek.com/',
     pros: ['Very low cost', 'Native JSON mode'],
-    cons: ['Can be slow or rate-limited at busy times'],
-    contextosVerdict: 'A cheap option that returns clean JSON.' },
+    cons: ['DeepSeek scheduled this ID to be discontinued on July 24, 2026', 'If it fails, switch to deepseek-flash'],
+    contextosVerdict: 'Old ID. Set the model to deepseek-flash in Settings.' },
+  { id: 'deepseek-flash', provider: 'DeepSeek', name: 'DeepSeek V4.1 Flash', modelId: 'deepseek-flash', rating: 'good', cost: 'Paid (low cost)', json: 'Native (JSON mode)', key: 'platform.deepseek.com', recommended: true, url: 'https://api-docs.deepseek.com/',
+    pros: ['DeepSeek\'s current main model ID', 'Very low cost', 'Native JSON mode'],
+    cons: ['Not yet tested with ContextOS', 'Can be slow or rate-limited at busy times'],
+    contextosVerdict: 'The DeepSeek model to use now. A cheap option that returns clean JSON.' },
+  { id: 'deepseek-pro', provider: 'DeepSeek', name: 'DeepSeek V4 Pro', modelId: 'deepseek-v4-pro', rating: 'good', cost: 'Paid', json: 'Native (JSON mode)', key: 'platform.deepseek.com', url: 'https://api-docs.deepseek.com/',
+    pros: ['DeepSeek\'s larger model for harder chats', 'Native JSON mode'],
+    cons: ['Costs more than Flash', 'Not yet tested with ContextOS'],
+    contextosVerdict: 'Only if Flash misses details.' },
   { id: 'ollama-default', provider: 'Ollama', name: 'Llama 3 (local)', modelId: D.ollama, isDefault: true, rating: 'good', cost: 'Free (your PC)', json: 'By instruction', key: 'No key: ollama.com/download', url: 'https://ollama.com/library',
     pros: ['Free and fully private: nothing leaves your computer', 'No account needed'],
     cons: ['Needs a reasonably fast PC; small models are less precise', 'Long chats are processed in smaller parts', 'Start Ollama with OLLAMA_ORIGINS=chrome-extension://* so the extension can reach it'],
     contextosVerdict: 'Best for privacy. Larger local models give better results.' },
   { id: 'openrouter-default', provider: 'OpenRouter', name: 'OpenRouter (free models)', modelId: D.openrouter, isDefault: true, rating: 'caution', cost: 'Free & paid models', json: 'By instruction', key: 'openrouter.ai/keys', url: 'https://openrouter.ai/models',
     pros: ['One key for many models, including free ones'],
-    cons: ['Free models change often; check the model ID still exists', 'Small free models are less precise; long chats are split into parts'],
-    contextosVerdict: 'Handy for trying many models. Prefer a larger model for real work.' },
+    cons: ['The default free model has been removed from OpenRouter; pick a current ":free" model such as google/gemma-4-31b-it:free', 'Free models change often; check the model ID still exists', 'Small free models are less precise; long chats are split into parts'],
+    contextosVerdict: 'Handy for trying many models. Set a current model ID in Settings.' },
   { id: 'azure-default', provider: 'Azure', name: 'Azure OpenAI deployment', modelId: 'your deployment name', rating: 'good', cost: 'Paid (enterprise)', json: 'Native (JSON mode)', key: 'portal.azure.com', url: 'https://learn.microsoft.com/azure/ai-services/openai/',
     pros: ['Your organisation\'s own OpenAI deployment', 'Semantic search with an embedding deployment'],
     cons: ['Needs endpoint, deployment name and (for search) an embedding deployment'],
@@ -123,7 +156,7 @@ function ModelCard({ model, index }) {
           {[['Model ID', model.modelId + (model.isDefault ? ' (default)' : '')], ['Cost', model.cost], ['JSON output', model.json], ['API key', model.key]].map(([label, val]) => (
             <div key={label} className="bg-[var(--bg)] border border-[var(--border)] p-2">
               <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] block">{label}</span>
-              <span className={`text-[11px] font-medium ${label === 'JSON output' ? (model.json.startsWith('Native') ? 'text-emerald-400' : 'text-amber-400') : label === 'Model ID' ? 'font-mono break-all' : 'text-[var(--text-main)]'}`}>{val}</span>
+              <span className={`text-[11px] font-medium ${label === 'JSON output' ? (model.json.startsWith('Native') ? 'text-emerald-400' : 'text-amber-400') : label === 'Model ID' ? 'font-mono [overflow-wrap:anywhere]' : 'text-[var(--text-main)]'}`}>{val}</span>
             </div>
           ))}
         </div>
@@ -232,7 +265,7 @@ export default function ModelsPage() {
   const recommendedCount = MODELS.filter(m => m.recommended).length;
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-hidden transition-colors duration-300">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-x-clip transition-colors duration-300">
       
 
       {shutterActive && (
@@ -280,8 +313,11 @@ export default function ModelsPage() {
               Back
             </Link>
             <span className="text-[var(--border)]">|</span>
-            <span className="font-editorial text-2xl font-semibold tracking-tight glow-text cursor-default select-none">ContextOS.</span>
-            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-sm select-none">
+            <Link to="/" aria-label="ContextOS home" className="flex items-center gap-2.5">
+              <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-[26px] h-[26px] object-contain select-none" alt="" />
+              <Wordmark className="text-2xl leading-none glow-text select-none" />
+            </Link>
+            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] font-mono text-[10px] uppercase tracking-[0.15em] px-2 py-1 select-none">
               Model Guide
             </span>
           </div>
@@ -418,7 +454,7 @@ export default function ModelsPage() {
         {/* FOOTER */}
         <footer className="px-6 md:px-12 py-10 border-t border-[var(--border)] flex flex-col md:flex-row justify-between items-center gap-6 select-none">
           <div>
-            <span className="font-editorial text-lg font-semibold tracking-tight text-[var(--text-main)] block mb-1">ContextOS.</span>
+            <Wordmark className="text-lg block mb-1" />
             <p className="text-[11px] text-[var(--text-muted)]">© {new Date().getFullYear()} ContextOS. Built with care by smit-chavda6.</p>
           </div>
           <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">

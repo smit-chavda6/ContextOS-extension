@@ -37,6 +37,12 @@ body.light {
   --selection-text: #fafafa;
 }
 
+/* Smooth jumps to #sections, landing below the sticky header */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+}
+
 body {
   font-family: 'Inter', sans-serif;
   color: var(--text-main);
@@ -161,6 +167,11 @@ body.light .glass-panel {
 
 body.light .glow-text {
   text-shadow: 0 0 35px rgba(0, 0, 0, 0.02);
+}
+
+/* Dark text on a light background reads thinner, so the wordmark steps up */
+body.light .wordmark {
+  font-weight: 600;
 }
 
 /* Shimmer overlay for active items */
