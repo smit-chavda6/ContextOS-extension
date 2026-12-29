@@ -37,7 +37,7 @@ function seo() {
         meta('property', 'og:image', abs('/og-image.png')),
         meta('property', 'og:image:width', '1200'),
         meta('property', 'og:image:height', '630'),
-        meta('property', 'og:image:alt', 'ContextOS Chrome extension'),
+        meta('property', 'og:image:alt', 'ContextOS: start a new AI chat without explaining everything again. A Claude chat with key lines highlighted onto a saved-context card.'),
         meta('name', 'twitter:card', 'summary_large_image'),
         meta('name', 'twitter:title', TITLE),
         meta('name', 'twitter:description', DESCRIPTION),
