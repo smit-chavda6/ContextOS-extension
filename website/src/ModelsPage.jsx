@@ -1,25 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Link } from 'react-router-dom';
-import DownloadCta from './DownloadCta.jsx';
-import Wordmark from './Wordmark.jsx';
-import { DEFAULT_MODELS, VERSION } from './siteInfo.js';
-import {
-  Search,
-  Check,
-  X,
-  Zap,
-  Globe,
-  Brain,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Star,
-  AlertTriangle,
-  Cpu,
-  Sun,
-  Moon
-} from 'lucide-react';
+import { Search, ChevronDown, ExternalLink } from 'lucide-react';
+import { SiteHeader, SiteFooter } from './SiteChrome.jsx';
+import { useTheme } from './theme.js';
+import { DEFAULT_MODELS } from './siteInfo.js';
 
 // Model IDs marked as defaults come from the extension (utils/defaults.js).
 // Notes describe how ContextOS calls each API and what was verified in
@@ -109,362 +92,151 @@ const MODELS = [
 ];
 
 const PROVIDERS = ['All', 'Google', 'Anthropic', 'OpenAI', 'DeepSeek', 'Ollama', 'OpenRouter', 'Azure', 'Perplexity', 'Custom'];
-const RATINGS = ['All', 'excellent', 'good', 'caution'];
-const RATING_CONFIG = {
-  excellent: { label: 'Excellent', color: 'text-emerald-400', border: 'border-emerald-400/30', bg: 'bg-emerald-400/5' },
-  good: { label: 'Good', color: 'text-blue-400', border: 'border-blue-400/30', bg: 'bg-blue-400/5' },
-  caution: { label: 'Caution', color: 'text-amber-400', border: 'border-amber-400/30', bg: 'bg-amber-400/5' },
+const RATING = {
+  excellent: { label: 'Excellent', color: 'var(--ok)' },
+  good: { label: 'Good', color: 'var(--accent)' },
+  caution: { label: 'Use with care', color: 'var(--warn)' },
 };
 
-const entranceContainer = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.05
-    }
-  }
-};
+const CRITERIA = [
+  ['Clean JSON output', 'ContextOS asks the model for JSON. Models with a native JSON mode (Gemini, OpenAI, DeepSeek, Azure) return it reliably. Others follow the instruction, and the extension repairs JSON wrapped in extra text, so most models work.'],
+  ['Speed', 'You wait while the model reads the chat. Long chats are split into parts and processed two at a time, so a faster model matters most on long conversations.'],
+  ['Filling every field', 'Every saved context has the same fields: project, goals, tech stack, constraints, decisions, things to avoid, open questions, code and a summary. Larger models fill them more completely and invent less.']
+];
 
-const entranceItem = {
-  hidden: { opacity: 0, y: 15 },
-  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100, damping: 15 } }
-};
-
-function ModelCard({ model, index }) {
-  const [expanded, setExpanded] = useState(false);
-  const cfg = RATING_CONFIG[model.rating];
+function ModelRow({ model }) {
+  const [open, setOpen] = useState(false);
+  const rating = RATING[model.rating];
   return (
-    <motion.div
-      variants={entranceItem}
-      className={`border ${model.recommended ? 'border-emerald-400/40 shadow-[0_0_20px_-8px_rgba(52,211,153,0.15)]' : 'border-[var(--border)]'} bg-[var(--bg-card)] flex flex-col transition-all duration-300`}
-    >
-      <div className="p-6 flex-1">
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            {model.recommended && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider border border-emerald-400/50 text-emerald-400 px-2 py-0.5 mb-2">
-                <Star className="w-2.5 h-2.5" /> Recommended
-              </span>
-            )}
-            <h3 className="font-editorial text-lg font-normal text-[var(--text-main)] leading-tight">{model.name}</h3>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{model.provider}</span>
-          </div>
-          <span className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border shrink-0 ${cfg.border} ${cfg.color} ${cfg.bg}`}>{cfg.label}</span>
+    <li className="border-b border-[var(--border)]">
+      <div className="py-5 grid gap-x-6 gap-y-3 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] md:items-start">
+        <div>
+          <h3 className="text-[19px] font-semibold leading-tight">
+            {model.recommended ? <span className="mark">{model.name}</span> : model.name}
+          </h3>
+          <p className="mt-1 text-[15px] text-[var(--text-muted)]">{model.provider}{model.recommended ? ', recommended' : ''}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2 mb-4">
-          {[['Model ID', model.modelId + (model.isDefault ? ' (default)' : '')], ['Cost', model.cost], ['JSON output', model.json], ['API key', model.key]].map(([label, val]) => (
-            <div key={label} className="bg-[var(--bg)] border border-[var(--border)] p-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] block">{label}</span>
-              <span className={`text-[11px] font-medium ${label === 'JSON output' ? (model.json.startsWith('Native') ? 'text-emerald-400' : 'text-amber-400') : label === 'Model ID' ? 'font-mono [overflow-wrap:anywhere]' : 'text-[var(--text-main)]'}`}>{val}</span>
-            </div>
-          ))}
+        <div className="min-w-0">
+          <p className="text-[16px] leading-[1.55]">{model.contextosVerdict}</p>
+          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-[var(--text-muted)]">
+            <div className="flex gap-1.5"><dt>Model ID</dt><dd><code className="code text-[var(--text-main)]">{model.modelId}</code>{model.isDefault ? ' (default)' : ''}</dd></div>
+            <div className="flex gap-1.5"><dt>Cost</dt><dd className="text-[var(--text-main)]">{model.cost}</dd></div>
+            <div className="flex gap-1.5"><dt>JSON</dt><dd className="text-[var(--text-main)]">{model.json}</dd></div>
+          </dl>
         </div>
-        <div className={`border ${cfg.border} ${cfg.bg} p-3`}>
-          <div className="flex items-start gap-2">
-            {model.recommended ? <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" /> : model.rating === 'caution' ? <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" /> : <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />}
-            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">{model.contextosVerdict}</p>
-          </div>
+        <div className="flex md:flex-col md:items-end gap-3 justify-between">
+          <span className="inline-flex items-center gap-2 text-[15px] font-medium whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: rating.color }} aria-hidden="true" />
+            {rating.label}
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen(o => !o)}
+            aria-expanded={open}
+            className="inline-flex items-center gap-1 text-[15px] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+          >
+            {open ? 'Hide details' : 'Pros and cons'}
+            <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
         </div>
       </div>
-      <button onClick={() => setExpanded(e => !e)} className="border-t border-[var(--border)] px-6 py-3 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] transition-colors w-full">
-        <span>{expanded ? 'Hide Details' : 'Pros & Cons'}</span>
-        {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-      </button>
-      <AnimatePresence>
-        {expanded && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }} className="overflow-hidden border-t border-[var(--border)]">
-            <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 block mb-2">Pros</span>
-                <ul className="space-y-1.5">{model.pros.map(p => <li key={p} className="flex items-start gap-2"><Check className="w-3 h-3 text-emerald-400 shrink-0 mt-0.5" /><span className="text-[11px] text-[var(--text-muted)]">{p}</span></li>)}</ul>
-              </div>
-              <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-red-400 block mb-2">Cons</span>
-                <ul className="space-y-1.5">{model.cons.map(c => <li key={c} className="flex items-start gap-2"><X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" /><span className="text-[11px] text-[var(--text-muted)]">{c}</span></li>)}</ul>
-              </div>
-            </div>
-            {model.url && <div className="px-6 pb-4"><a href={model.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors"><ExternalLink className="w-3 h-3" /> Official Docs</a></div>}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {open && (
+        <div className="pb-6 grid gap-6 sm:grid-cols-2 md:pl-[calc(15rem+1.5rem)] text-[15px] leading-[1.55]">
+          <div>
+            <h4 className="font-semibold">Good</h4>
+            <ul className="mt-1.5 space-y-1 list-disc pl-5 text-[var(--text-muted)]">{model.pros.map(p => <li key={p}>{p}</li>)}</ul>
+          </div>
+          <div>
+            <h4 className="font-semibold">Watch out for</h4>
+            <ul className="mt-1.5 space-y-1 list-disc pl-5 text-[var(--text-muted)]">{model.cons.map(c => <li key={c}>{c}</li>)}</ul>
+          </div>
+          <p className="sm:col-span-2 text-[var(--text-muted)]">
+            API key: {model.key}.
+            {model.url && <> <a href={model.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-[3px] hover:text-[var(--text-main)]">Provider docs <ExternalLink className="w-3.5 h-3.5" /></a></>}
+          </p>
+        </div>
+      )}
+    </li>
   );
 }
 
 export default function ModelsPage() {
-  const [theme, setTheme] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('theme') || 'dark';
-    }
-    return 'dark';
-  });
+  const [theme, toggleTheme] = useTheme();
+  const [provider, setProvider] = useState('All');
+  const [query, setQuery] = useState('');
+  const [onlyRecommended, setOnlyRecommended] = useState(false);
 
-  const [providerFilter, setProviderFilter] = useState('All');
-  const [ratingFilter, setRatingFilter] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showOnlyRecommended, setShowOnlyRecommended] = useState(false);
-
-  // Shutter theme switcher states
-  const [shutterActive, setShutterActive] = useState(false);
-  const [shutterPhase, setShutterPhase] = useState('covering'); // 'covering' | 'uncovering'
-  const [shutterColor, setShutterColor] = useState('var(--text-main)');
-
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => { document.title = 'Which AI model? · ContextOS'; }, []);
-
-  // Sync Theme State with Body class & LocalStorage
-  useEffect(() => {
-    if (theme === 'light') {
-      document.body.classList.add('light');
-    } else {
-      document.body.classList.remove('light');
-    }
-    localStorage.setItem('theme', theme);
-  }, [theme]);
-
-  // Track Mouse Move for Radial Gradient Ambient Glow
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      setMousePos({ x: e.clientX, y: e.clientY });
-    };
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
-
-  // Trigger Dynamic Theme Switch with Column Shutter Wipe Overlay
-  const triggerThemeChange = () => {
-    const currentTextMain = getComputedStyle(document.documentElement).getPropertyValue('--text-main').trim();
-    setShutterColor(currentTextMain);
-
-    setShutterPhase('covering');
-    setShutterActive(true);
-
-    setTimeout(() => {
-      setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-      setShutterPhase('uncovering');
-    }, 450);
-
-    setTimeout(() => {
-      setShutterActive(false);
-    }, 950);
-  };
+  useEffect(() => { document.title = 'Which AI model to use with ContextOS'; }, []);
 
   const filtered = useMemo(() => {
-    const q = searchQuery.toLowerCase();
+    const q = query.toLowerCase();
     return MODELS.filter(m => {
-      if (providerFilter !== 'All' && m.provider !== providerFilter) return false;
-      if (ratingFilter !== 'All' && m.rating !== ratingFilter) return false;
-      if (showOnlyRecommended && !m.recommended) return false;
+      if (provider !== 'All' && m.provider !== provider) return false;
+      if (onlyRecommended && !m.recommended) return false;
       if (q && ![m.name, m.provider, m.modelId, m.contextosVerdict].some(t => t.toLowerCase().includes(q))) return false;
       return true;
     });
-  }, [providerFilter, ratingFilter, searchQuery, showOnlyRecommended]);
+  }, [provider, query, onlyRecommended]);
 
-  const recommendedCount = MODELS.filter(m => m.recommended).length;
+  const reset = () => { setProvider('All'); setQuery(''); setOnlyRecommended(false); };
+  const control = 'h-11 rounded-lg bg-[var(--bg-card)] border border-[var(--border)] text-[16px] outline-none focus:border-[var(--text-main)]';
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)] flex flex-col font-sans selection:bg-[var(--selection-bg)] selection:text-[var(--selection-text)] relative overflow-x-clip transition-colors duration-300">
-      
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text-main)]">
+      <a href="#main" className="skip-link">Skip to content</a>
+      <SiteHeader theme={theme} onToggle={toggleTheme} />
 
-      {shutterActive && (
-        <div className="fixed inset-0 z-50 pointer-events-none flex">
-          {[0, 1, 2, 3].map((index) => (
-            <motion.div
-              key={index}
-              initial={{ scaleY: 0 }}
-              animate={shutterPhase === 'covering' ? { scaleY: 1 } : { scaleY: 0 }}
-              style={{
-                originY: shutterPhase === 'covering' ? 0 : 1,
-                flex: 1,
-                height: '100%',
-                backgroundColor: shutterColor,
-              }}
-              transition={{
-                duration: 0.38,
-                delay: index * 0.04,
-                ease: [0.76, 0, 0.24, 1]
-              }}
-            />
+      <main id="main" className="max-w-6xl mx-auto px-4 sm:px-6">
+        <section className="pt-12 md:pt-16 pb-12">
+          <h1 className="display text-[42px] sm:text-[56px] lg:text-[68px] max-w-[18ch]">Which AI model should you use?</h1>
+          <p className="mt-6 text-[19px] leading-[1.5] text-[var(--text-muted)] max-w-[56ch]">
+            ContextOS uses your own API key to read your chats. Start free with <strong className="text-[var(--text-main)] font-semibold">Gemini 3.5 Flash</strong> (a free key, no card) or run a model on your computer with Ollama. Each entry below has the exact model ID to paste into Settings.
+          </p>
+        </section>
+
+        <section aria-labelledby="criteria" className="pb-14 grid gap-8 md:grid-cols-3">
+          <h2 id="criteria" className="sr-only">What makes a model work well</h2>
+          {CRITERIA.map(([t, d]) => (
+            <div key={t}>
+              <h3 className="text-[19px] font-semibold">{t}</h3>
+              <p className="mt-1.5 text-[16px] leading-[1.6] text-[var(--text-muted)]">{d}</p>
+            </div>
           ))}
-        </div>
-      )}
+        </section>
 
-      {/* Premium Texture & Background Overlays */}
-      <div className="noise-grain absolute inset-0 pointer-events-none z-10 opacity-70"></div>
-
-      {/* Dynamic Cursor ambient glow */}
-      <div
-        className="cursor-glow pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 hidden md:block"
-        style={{
-          background: `radial-gradient(circle 500px at ${mousePos.x}px ${mousePos.y}px, var(--glow-color), transparent 80%)`
-        }}
-      />
-
-      {/* Outer Layout Frame Lines (Awwwards Style) */}
-      <div className="max-w-7xl mx-auto w-full border-x border-[var(--border)] flex-grow flex flex-col min-h-screen relative z-10 bg-transparent">
-
-        {/* HEADER */}
-        <header className="flex justify-between items-center px-6 md:px-12 py-6 border-b border-[var(--border)] sticky top-0 bg-[var(--bg)]/85 backdrop-blur-md z-40">
-          <div className="flex items-center gap-4">
-            <Link to="/" className="flex items-center gap-2 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors text-xs font-mono uppercase tracking-wider">
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
-              Back
-            </Link>
-            <span className="text-[var(--border)]">|</span>
-            <Link to="/" aria-label="ContextOS home" className="flex items-center gap-2.5">
-              <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} className="w-[26px] h-[26px] object-contain select-none" alt="" />
-              <Wordmark className="text-2xl leading-none glow-text select-none" />
-            </Link>
-            <span className="hidden sm:inline-flex border border-[var(--border)] text-[var(--text-muted)] font-mono text-[10px] uppercase tracking-[0.15em] px-2 py-1 select-none">
-              Model Guide
-            </span>
+        <section aria-labelledby="models-heading" className="pb-20">
+          <h2 id="models-heading" className="display text-[34px] md:text-[42px]">All models</h2>
+          <div className="mt-6 sticky top-16 z-30 bg-[var(--bg)] py-3 border-b border-[var(--border)] flex flex-wrap items-center gap-3">
+            <label className="relative flex-1 min-w-[14rem] max-w-sm">
+              <span className="sr-only">Search models</span>
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
+              <input type="search" placeholder="Search models" value={query} onChange={e => setQuery(e.target.value)} className={`${control} w-full pl-9 pr-3`} />
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="sr-only">Provider</span>
+              <select value={provider} onChange={e => setProvider(e.target.value)} className={`${control} pl-3`}>
+                {PROVIDERS.map(p => <option key={p} value={p}>{p === 'All' ? 'All providers' : p}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-[16px] cursor-pointer">
+              <input type="checkbox" checked={onlyRecommended} onChange={e => setOnlyRecommended(e.target.checked)} className="w-4 h-4 accent-[var(--text-main)]" />
+              Recommended only
+            </label>
+            <span className="ml-auto text-[15px] text-[var(--text-muted)]" role="status">{filtered.length} of {MODELS.length}</span>
           </div>
 
-          <div className="flex items-center gap-6">
-            <nav className="hidden md:flex items-center gap-8 text-xs uppercase tracking-wider text-[var(--text-muted)] font-medium select-none">
-              <a href="#criteria" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Criteria</a>
-              <a href="#database" className="hover:text-[var(--text-main)] transition-colors transition-editorial">Database</a>
-            </nav>
-
-            {/* Theme Toggle Button */}
-            <motion.button
-              onClick={triggerThemeChange}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="border border-[var(--border)] hover:border-[var(--border-focus)] p-2 hover:bg-[var(--bg-hover)]/40 rounded-sm text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all cursor-pointer flex items-center justify-center"
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </motion.button>
-
-            <DownloadCta compact label="Download ZIP" />
-          </div>
-        </header>
-
-        <main className="flex-grow">
-          {/* HERO */}
-          <section className="relative border-b border-[var(--border)] p-6 md:p-12 lg:p-20 overflow-hidden">
-            <div className="radial-grid-bg absolute inset-0 pointer-events-none opacity-40" />
-            <div className="absolute top-[20%] left-[15%] w-[400px] h-[400px] rounded-full bg-white/[0.012] blur-[100px] pointer-events-none" />
-            
-            <div className="relative z-10 max-w-4xl">
-              <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--text-muted)] mb-6">
-                <span className="w-1.5 h-1.5 bg-[var(--text-main)] rounded-full inline-block animate-pulse" />
-                <span>[01/03] Matrix Overview</span>
-              </motion.div>
-              
-              <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08, duration: 0.6, type: 'spring', stiffness: 90 }} className="text-4xl md:text-6xl font-editorial font-light tracking-tight leading-[1.08] mb-6 glow-text text-[var(--text-main)] select-none">
-                Which AI model<br /><span className="italic font-normal premium-gradient-text">should you use?</span>
-              </motion.h1>
-              
-              <motion.p initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="text-[var(--text-muted)] text-xs md:text-sm leading-relaxed max-w-2xl mb-10">
-                {MODELS.length} options across {PROVIDERS.length - 1} providers, with the exact model ID to paste into the extension's Settings. Start free with <strong className="text-[var(--text-main)]">Gemini 3.5 Flash</strong> (free key, no card) or run a model locally with Ollama.
-              </motion.p>
-              
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }} className="flex flex-wrap gap-4">
-                {[[`${MODELS.length}`, 'Options'], [`${recommendedCount}`, 'Recommended'], [`${MODELS.filter(m => m.cost.startsWith('Free')).length}`, 'Free options'], [`${PROVIDERS.length - 1}`, 'Providers']].map(([num, label]) => (
-                  <div key={label} className="border border-[var(--border)] bg-[var(--bg-card)] px-5 py-3">
-                    <span className="font-editorial text-2xl font-light text-[var(--text-main)] block">{num}</span>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
-                  </div>
-                ))}
-              </motion.div>
+          {filtered.length === 0 ? (
+            <div className="py-16">
+              <p className="text-[17px]">No models match these filters.</p>
+              <button type="button" onClick={reset} className="mt-3 underline underline-offset-[3px]">Show all models</button>
             </div>
-          </section>
+          ) : (
+            <ul>{filtered.map(m => <ModelRow key={m.id} model={m} />)}</ul>
+          )}
+        </section>
+      </main>
 
-          {/* WHAT MATTERS */}
-          <section id="criteria" className="border-b border-[var(--border)] p-6 md:p-12 lg:p-16">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] mb-4 block text-center">[02/03] Selection Criteria</span>
-            <h2 className="text-3xl md:text-4xl font-editorial font-light tracking-tight mb-12 text-center text-[var(--text-main)] select-none">
-              What makes a model work<br /><span className="italic">with ContextOS</span>
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 border border-[var(--border)]">
-              {[
-                { icon: <Brain className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Clean JSON output', tag: 'Important', tagColor: 'text-emerald-400 border-emerald-400/40', desc: 'ContextOS asks the model for JSON. Models with a native JSON mode (Gemini, OpenAI, DeepSeek, Azure) return it reliably; the others follow the instruction, and the extension recovers JSON wrapped in extra text and repairs odd field types, so most models work.' },
-                { icon: <Zap className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Speed', tag: 'Comfort', tagColor: 'text-blue-400 border-blue-400/40', desc: 'You wait while the model reads the chat. Long chats are split into parts and processed two at a time, so a faster model makes a big difference on long conversations. Deep Detail asks for more output and takes longer.' },
-                { icon: <Globe className="w-4 h-4 text-[var(--text-muted)]" />, title: 'Filling every field', tag: 'Quality', tagColor: 'text-blue-400 border-blue-400/40', desc: 'Every saved context has the same fields: project, goals, tech stack, constraints, decisions, things to avoid, open questions, code and a summary. Larger models fill them more completely and invent less.' },
-              ].map(({ icon, title, desc, tag, tagColor }, i) => (
-                <div key={title} className={`p-6 md:p-10 border-b md:border-b-0 border-[var(--border)] hover-glow transition-editorial ${i < 2 ? 'border-r' : ''}`}>
-                  <div className="w-8 h-8 border border-[var(--border)] flex items-center justify-center mb-6">{icon}</div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <h3 className="font-editorial text-xl font-normal text-[var(--text-main)]">{title}</h3>
-                    <span className={`text-[10px] font-mono uppercase tracking-wider border px-1.5 py-0.5 ${tagColor}`}>{tag}</span>
-                  </div>
-                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">{desc}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* MODEL GRID */}
-          <section id="database" className="border-b border-[var(--border)] relative">
-            <div className="sticky top-[69px] z-30 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md px-6 md:px-12 py-4">
-              <div className="flex flex-col md:flex-row gap-4 items-start md:items-center flex-wrap">
-                <div className="relative flex-1 max-w-xs">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--text-muted)]" />
-                  <input type="text" placeholder="Search models..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full bg-[var(--bg-card)] border border-[var(--border)] pl-9 pr-4 py-2 text-xs text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--border-focus)] font-mono" />
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {PROVIDERS.map(p => (
-                    <button key={p} onClick={() => setProviderFilter(p)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${providerFilter === p ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--border-focus)]'}`}>{p}</button>
-                  ))}
-                </div>
-                <div className="flex gap-1.5 flex-wrap">
-                  {RATINGS.map(r => (
-                    <button key={r} onClick={() => setRatingFilter(r)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 ${ratingFilter === r ? 'bg-[var(--text-main)] text-[var(--bg)] border-[var(--text-main)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}>{r === 'All' ? 'All Ratings' : RATING_CONFIG[r]?.label || r}</button>
-                  ))}
-                  <button onClick={() => setShowOnlyRecommended(v => !v)} className={`text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border transition-all duration-200 flex items-center gap-1.5 ${showOnlyRecommended ? 'bg-emerald-400 text-[var(--bg)] border-emerald-400' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}`}><Star className="w-2.5 h-2.5" /> Recommended Only</button>
-                </div>
-              </div>
-              <div className="mt-2.5 text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-wider">{filtered.length} of {MODELS.length} models</div>
-            </div>
-
-            <div className="px-6 md:px-12 pt-10 pb-4">
-              <span className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)] block">[03/03] Model Database</span>
-            </div>
-
-            <div className="px-6 md:px-12 pb-16">
-              {filtered.length === 0 ? (
-                <div className="text-center py-24 border border-[var(--border)] bg-[var(--bg-card)]">
-                  <Search className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-4" />
-                  <p className="text-sm text-[var(--text-muted)]">No models match your filters.</p>
-                  <button onClick={() => { setProviderFilter('All'); setRatingFilter('All'); setSearchQuery(''); setShowOnlyRecommended(false); }} className="mt-4 text-[10px] font-mono uppercase tracking-wider border border-[var(--border)] px-4 py-2 text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors">Clear Filters</button>
-                </div>
-              ) : (
-                <motion.div
-                  variants={entranceContainer}
-                  initial="hidden"
-                  animate="show"
-                  className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-                >
-                  {filtered.map((model, i) => <ModelCard key={model.id} model={model} index={i} />)}
-                </motion.div>
-              )}
-            </div>
-          </section>
-
-        </main>
-
-        {/* FOOTER */}
-        <footer className="px-6 md:px-12 py-10 border-t border-[var(--border)] flex flex-col md:flex-row justify-between items-center gap-6 select-none">
-          <div>
-            <Wordmark className="text-lg block mb-1" />
-            <p className="text-[11px] text-[var(--text-muted)]">© {new Date().getFullYear()} ContextOS. Built with care by smit-chavda6.</p>
-          </div>
-          <div className="flex gap-8 text-[11px] font-mono text-[var(--text-muted)]">
-            <Link to="/" className="hover:text-[var(--text-main)] transition-colors">← Homepage</Link>
-            <a href="/privacy" className="hover:text-[var(--text-main)] transition-colors">Privacy</a>
-            <span>v{VERSION}</span>
-          </div>
-        </footer>
-      </div>
+      <SiteFooter />
     </div>
   );
 }
-

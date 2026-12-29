@@ -6,7 +6,6 @@ import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import './index.css'
 import App from './App.jsx'
-import PageLoader from './PageLoader.jsx'
 
 // Secondary pages load only when opened, keeping the home page smaller
 const ModelsPage = lazy(() => import('./ModelsPage.jsx'))
@@ -25,7 +24,6 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     {/* Respect the visitor's "reduce motion" setting in all animations */}
     <MotionConfig reducedMotion="user">
-      <PageLoader />
       <BrowserRouter>
         <ScrollToTop />
         <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>

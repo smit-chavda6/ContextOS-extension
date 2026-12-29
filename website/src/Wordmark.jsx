@@ -1,10 +1,9 @@
-// The "ContextOS." wordmark, shared so every page sets it the same way.
-// Medium weight reads cleaner than semibold in Playfair at small sizes, and
-// the muted full stop keeps the editorial touch without competing with the name.
-export default function Wordmark({ className = '' }) {
+// The logo and "ContextOS" name, shared so every page sets them the same way.
+export default function Wordmark({ theme = 'light', className = '' }) {
   return (
-    <span className={`wordmark font-editorial font-medium tracking-[-0.02em] text-[var(--text-main)] ${className}`}>
-      ContextOS<span className="text-[var(--text-muted)]">.</span>
+    <span className={`inline-flex items-center gap-2 ${className}`}>
+      <img src={theme === 'dark' ? '/logo.png' : '/logo-light.png'} alt="" className="w-6 h-6 object-contain select-none" />
+      <span className="display text-[22px] leading-none tracking-[-0.03em] text-[var(--text-main)]">ContextOS</span>
     </span>
   );
 }

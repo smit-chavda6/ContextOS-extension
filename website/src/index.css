@@ -1,247 +1,125 @@
 @import "tailwindcss";
+/* Bricolage Grotesque (OFL), bundled with the site: no requests to Google */
+@import "@fontsource-variable/bricolage-grotesque/standard.css";
 
-/* Tailwind's font-sans (used across the site) is Inter, like the extension */
+/* dark: utilities follow the site's own toggle (body.dark), not only the OS */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
 }
 
-/* Bundled fonts (OFL), shared with the extension: no requests to Google */
-@font-face { font-family: 'Inter'; src: url('../../fonts/inter-latin.woff2') format('woff2'); font-weight: 300 600; font-display: swap; }
-@font-face { font-family: 'Playfair Display'; src: url('../../fonts/playfair-latin.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
-@font-face { font-family: 'Playfair Display'; src: url('../../fonts/playfair-italic-latin.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
-
+/* Paper and ink. The highlighter yellow marks what ContextOS picks out of a
+   chat, so it is used only for that and nothing decorative. */
 :root {
-  --bg: #050505;
-  --bg-card: #0a0a0a;
-  --bg-hover: #121212;
-  --text-main: #f5f5f5;
-  --text-muted: #8c8c8c;
-  --border: #222222;
-  --border-focus: #444444;
-  --danger: #ef4444;
-  --glow-color: rgba(255, 255, 255, 0.025);
-  --selection-bg: #f5f5f5;
-  --selection-text: #050505;
+  --bg: #f4f4f3;
+  --bg-card: #ffffff;
+  --bg-hover: #e9e9e7;
+  --text-main: #000000;
+  --text-muted: #5e5e5b;
+  --border: #d9d9d6;
+  --border-focus: #8f8f8b;
+  --accent: #2456d6;
+  --mark: #ffe45c;
+  --mark-ink: #000000;
+  --danger: #c2372f;
+  --ok: #1f7a4d;
+  --warn: #b7791f;
+  --selection-bg: #ffe45c;
+  --selection-text: #000000;
+  color-scheme: light;
 }
 
-body.light {
-  --bg: #fafafa;
-  --bg-card: #ffffff;
-  --bg-hover: #f0f0f0;
-  --text-main: #171717;
-  --text-muted: #5c5c5c;
-  --border: #e5e5e5;
-  --border-focus: #a3a3a3;
-  --glow-color: rgba(0, 0, 0, 0.015);
-  --selection-bg: #171717;
-  --selection-text: #fafafa;
+body.dark {
+  --bg: #000000;
+  --bg-card: #141414;
+  --bg-hover: #1f1f1f;
+  --text-main: #f2f2f2;
+  --text-muted: #a0a0a0;
+  --border: #2b2b2b;
+  --border-focus: #5a5a5a;
+  --accent: #8fb0ff;
+  --mark: #ffe45c;
+  --mark-ink: #000000;
+  --danger: #f07a72;
+  --ok: #6fd3a0;
+  --warn: #f0b44c;
+  --selection-bg: #ffe45c;
+  --selection-text: #000000;
+  color-scheme: dark;
 }
 
 /* Smooth jumps to #sections, landing below the sticky header */
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 96px;
+  scroll-padding-top: 88px;
 }
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
   color: var(--text-main);
   background-color: var(--bg);
   min-height: 100vh;
   margin: 0;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  transition: background-color 0.4s cubic-bezier(0.16, 1, 0.3, 1), color 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Scrollbar Customization */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 2px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
-}
-
-/* Grid & Noise Overlays */
-.radial-grid-bg {
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 50px 50px;
-  mask-image: radial-gradient(circle at 50% 50%, black 40%, transparent 100%);
-  transition: background-image 0.4s ease;
-}
-
-body.light .radial-grid-bg {
-  background-image: 
-    linear-gradient(to right, rgba(0, 0, 0, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.035) 1px, transparent 1px);
-}
-
-.noise-grain {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.02'/%3E%3C/svg%3E");
-}
-
-/* Animations */
-@keyframes editorialReveal {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-    filter: blur(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes drawBorder {
-  0% { border-color: var(--border); }
-  50% { border-color: var(--border-focus); }
-  100% { border-color: var(--border); }
-}
-
-@keyframes textShimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* Animation utilities */
-.animate-reveal {
-  animation: editorialReveal 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-fade {
-  animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-draw {
-  animation: drawBorder 4s infinite ease-in-out;
-}
-
-/* Typography styles */
-.font-editorial {
-  font-family: 'Playfair Display', serif;
-}
-
-.font-sans-ui {
-  font-family: 'Inter', sans-serif;
-}
-
-.font-mono-code {
-  font-family: 'Courier New', Courier, monospace;
-}
-
-/* Glassmorphism panel styling */
-.glass-panel {
-  background: rgba(10, 10, 10, 0.65);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
-body.light .glass-panel {
-  background: rgba(255, 255, 255, 0.65);
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.02);
-}
-
-/* Glowing text effects */
-.glow-text {
-  text-shadow: 0 0 35px rgba(245, 245, 245, 0.08);
-}
-
-body.light .glow-text {
-  text-shadow: 0 0 35px rgba(0, 0, 0, 0.02);
-}
-
-/* Dark text on a light background reads thinner, so the wordmark steps up */
-body.light .wordmark {
-  font-weight: 600;
-}
-
-/* Shimmer overlay for active items */
-.premium-gradient-text {
-  background: linear-gradient(90deg, var(--text-main), var(--text-muted), var(--text-main));
-  background-size: 200% auto;
-  color: transparent;
-  background-clip: text;
-  -webkit-background-clip: text;
-  animation: textShimmer 6s linear infinite;
-}
-
-/* Selection colors */
 ::selection {
   background: var(--selection-bg);
   color: var(--selection-text);
 }
 
-/* Smooth Interactive transitions */
-.transition-editorial {
-  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-.hover-glow:hover {
-  border-color: var(--border-focus);
-  background: rgba(23, 23, 23, 0.4);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+/* Headings: tighter and narrower as they grow */
+.display {
+  font-family: var(--font-sans);
+  font-variation-settings: 'wdth' 92;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1;
 }
 
-body.light .hover-glow:hover {
-  background: rgba(240, 240, 240, 0.4);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(0, 0, 0, 0.01);
+/* A highlighter stroke: the page's one signature mark */
+.mark {
+  background-image: linear-gradient(var(--mark), var(--mark));
+  background-repeat: no-repeat;
+  background-size: 100% 78%;
+  background-position: 0 60%;
+  color: var(--mark-ink);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0 0.08em;
+  border-radius: 0.15em;
 }
 
-.hover-glow-button {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+.code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+  overflow-wrap: anywhere;
 }
 
-.hover-glow-button:hover {
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.15);
-  transform: translateY(-1px);
-}
-
-body.light .hover-glow-button:hover {
-  box-shadow: 0 0 15px rgba(0, 0, 0, 0.05);
-}
-
-/* Custom Select Dropdown Arrow styling */
 select {
   appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808a9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
-  background-size: 11px;
+  background-size: 12px;
   padding-right: 32px !important;
   cursor: pointer;
 }
-body.light select {
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-}
-select:focus {
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f5f5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-}
-body.light select:focus {
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23171717' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-}
 
-/* Visitors who asked their system for less motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -249,7 +127,6 @@ body.light select:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .cursor-glow { display: none !important; }
 }
 
 /* Skip link: hidden until focused with the keyboard */
@@ -259,10 +136,9 @@ body.light select:focus {
   top: -100px;
   z-index: 100;
   padding: 10px 16px;
+  border-radius: 8px;
   background: var(--text-main);
   color: var(--bg);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 14px;
 }
 .skip-link:focus { top: 16px; }

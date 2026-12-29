@@ -1,16 +1,28 @@
 <!doctype html>
-<html lang="en" style="background-color: #050505; color: #f5f5f5;">
+<html lang="en">
 
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="ContextOS — Extract, archive, and reuse working memory across AI chat platforms like Claude, ChatGPT, Gemini, and DeepSeek." />
-  <title>ContextOS — Extract & Reuse AI Context</title>
-  <meta name="theme-color" content="#050505" />
+  <meta name="description" content="ContextOS is a Chrome extension that saves the project, goals and decisions from a Claude, ChatGPT, Gemini or DeepSeek chat, and adds them to your next chat." />
+  <title>ContextOS: carry a chat's context into a new chat</title>
+  <meta name="theme-color" content="#f4f4f3" />
+  <style>
+    html, body { background: #f4f4f3; color: #000000; margin: 0; }
+    body.dark { background: #000000; color: #f2f2f2; }
+  </style>
 </head>
 
-<body style="background-color: #050505; margin: 0;">
+<body>
+  <!-- Set the theme before the first paint so a dark-mode visitor never sees a light flash (same logic as src/theme.js) -->
+  <script>
+    try {
+      var t = localStorage.getItem('contextos-theme');
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (t === 'dark') document.body.classList.add('dark');
+    } catch (e) {}
+  </script>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

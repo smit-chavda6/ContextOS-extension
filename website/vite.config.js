@@ -19,7 +19,7 @@ const SITE_URL = (process.env.SITE_URL
   || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')
 ).replace(/\/$/, '')
 
-const TITLE = 'ContextOS — Extract & Reuse AI Context'
+const TITLE = "ContextOS: carry a chat's context into a new chat"
 const DESCRIPTION = 'Chrome extension that saves the goals, decisions, tech stack and code from your Claude, ChatGPT, Gemini and DeepSeek chats, and injects them into new chats. Free with a Gemini key or a local Ollama model.'
 const ROUTES = ['/', '/models', '/privacy']
 
@@ -37,7 +37,7 @@ function seo() {
         meta('property', 'og:image', abs('/og-image.png')),
         meta('property', 'og:image:width', '1200'),
         meta('property', 'og:image:height', '630'),
-        meta('property', 'og:image:alt', 'ContextOS — Extract working memory. Reuse context instantly.'),
+        meta('property', 'og:image:alt', 'ContextOS Chrome extension'),
         meta('name', 'twitter:card', 'summary_large_image'),
         meta('name', 'twitter:title', TITLE),
         meta('name', 'twitter:description', DESCRIPTION),

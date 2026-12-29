@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Download, Monitor, Check, Copy } from 'lucide-react';
+import { Download, Check, Copy } from 'lucide-react';
+import { buttonStyles } from './styles.js';
 
 // Chrome extensions only install on desktop browsers; on phones and tablets
 // offer to copy the link instead of a download that can't be used.
@@ -13,16 +13,11 @@ export function useIsTouchDevice() {
   return touch;
 }
 
-const styles = {
-  primary: 'bg-[var(--text-main)] text-[var(--bg)] border border-[var(--text-main)] hover:bg-transparent hover:text-[var(--text-main)]',
-  secondary: 'border border-[var(--border)] text-[var(--text-main)] hover:bg-[var(--bg-hover)]'
-};
-
-export default function DownloadCta({ label = 'Download Extension (ZIP)', compact = false, variant = 'primary', className = '' }) {
+export default function DownloadCta({ label = 'Download for Chrome', compact = false, variant = 'primary', className = '' }) {
   const touch = useIsTouchDevice();
   const [copied, setCopied] = useState(false);
-  const size = compact ? 'px-4 md:px-5 py-2 md:py-2.5 text-[11px] md:text-xs' : 'px-6 py-4 text-xs';
-  const base = `${styles[variant]} ${size} uppercase tracking-wider font-semibold transition-all duration-300 inline-flex items-center justify-center gap-2 cursor-pointer ${className}`;
+  const size = compact ? 'h-9 px-4 text-[14px]' : 'h-12 px-6 text-[16px]';
+  const base = `${buttonStyles[variant]} ${size} rounded-lg font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${className}`;
 
   if (touch) {
     const copy = async () => {
@@ -37,12 +32,12 @@ export default function DownloadCta({ label = 'Download Extension (ZIP)', compac
     return (
       <div className={`flex flex-col gap-2 ${compact ? '' : 'w-full sm:w-auto'}`}>
         <button type="button" onClick={copy} className={base}>
-          {copied ? <Check className="w-3.5 h-3.5" /> : (compact ? <Copy className="w-3.5 h-3.5" /> : <Monitor className="w-3.5 h-3.5" />)}
-          <span>{copied ? 'Link copied' : compact ? 'Copy link' : 'Install on desktop Chrome'}</span>
+          {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+          <span>{copied ? 'Link copied' : compact ? 'Copy link' : 'Copy link for your computer'}</span>
         </button>
         {!compact && (
-          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-            Chrome extensions install on desktop only. Tap to copy the link, then open it on your computer.
+          <p className="text-[14px] text-[var(--text-muted)] leading-snug max-w-xs">
+            Chrome extensions install on a computer only. Copy the link and open it there.
           </p>
         )}
       </div>
@@ -50,15 +45,9 @@ export default function DownloadCta({ label = 'Download Extension (ZIP)', compac
   }
 
   return (
-    <motion.a
-      href="/contextos.zip"
-      download
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      className={base}
-    >
-      <Download className="w-3.5 h-3.5" />
+    <a href="/contextos.zip" download className={base}>
+      <Download className="w-4 h-4" />
       <span>{label}</span>
-    </motion.a>
+    </a>
   );
 }
